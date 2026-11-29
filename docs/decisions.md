@@ -57,25 +57,35 @@ This document records the foundational architectural and design decisions for La
 
 ---
 
-## ADR-003: Privacy-Preserving Hybrid AI Routing Policy
+## ADR-003: Privacy-Preserving Hybrid AI Routing Policy & Three Distinct Workflows
 
 - **Date**: 2026-11-29
-- **Status**: Accepted
+- **Status**: Accepted (Updated per Phase 1 authorization)
 - **Context**: Laboratory data, bench notes, unpublished research, and equipment photographs can contain sensitive, proprietary, or pre-publication information. Connectivity in underground or shielded lab facilities can be intermittent.
 - **Decision**:
-  - A strict, hardcoded AI Gateway enforces four routing classes:
-    1. **Raw Private Evidence & Notes**: `ONLY_ON_DEVICE`. Processed exclusively via Gemini Nano running locally in Chrome. If the local model is uninitialized or unavailable, the application preserves the draft and prompts the user for manual verification. It **NEVER** silently falls back to cloud transmission.
-    2. **Public / Synthetic Safe Tasks**: `PREFER_ON_DEVICE`. The SDK may fall back to cloud execution only if the local model is unavailable and the task is pre-verified as non-private.
-    3. **Approved Cross-Run Comparisons & Narrative Synthesis**: `ONLY_IN_CLOUD`. Requires:
-       - Strict data minimization (omits raw images and free text; sends only approved requirement IDs, numeric summaries, and delta metrics).
-       - Explicit user consent modal displaying the exact serialized JSON payload and its cryptographic hash.
-       - Active App Check attestation.
-    4. **Numerical & Formulaic Verification**: **NO AI**. Handled entirely by deterministic TypeScript calculation functions.
-  - **Telemetry**: Records task type, requested mode, actual source (`ON_DEVICE` vs `IN_CLOUD`), execution time in milliseconds, and pass/fail outcome. Raw user prompts and confidential notes are never written to telemetry logs.
+  - A strict, hardcoded AI Gateway enforces three distinct inference workflows:
+    1. **`ONLY_ON_DEVICE` (Private Bench & Evidence Workflow)**:
+       - **Scope**: Private experimental photographs, unpublished research notes, confidential laboratory records, and sensitive experimental evidence.
+       - **Execution**: Processed exclusively via Gemini Nano running locally in Chrome.
+       - **Fail-Closed Rule**: Private raw data must **never** automatically fall back to the cloud. If local inference is uninitialized, unsupported, or unavailable, the system preserves the record intact, flags it for manual review, or defers the AI operation. It must **never** silently replace the private input with a synthetic example, nor transmit it over the network.
+    2. **`PREFER_ON_DEVICE` (Public & Synthetic Fallback Workflow)**:
+       - **Scope**: Public experiment protocols, synthetic demonstration cases, explicitly approved non-sensitive inputs, and approved sanitized information.
+       - **Execution**: Attempts local on-device inference first. If on-device inference is genuinely unavailable, unsupported, or uninitialized, the Firebase SDK automatically falls back to cloud execution.
+       - **Verification**: This mode must demonstrate actual Firebase SDK-managed cloud fallback in telemetry. All synthetic demonstration data must be explicitly labelled as synthetic.
+    3. **`ONLY_IN_CLOUD` (Approved Complex Analysis & Narrative Workflow)**:
+       - **Scope**: Approved complex multi-run experiment comparisons, approved final report narrative generation, and advanced reasoning on minimized, sanitized data.
+       - **Execution**: Cloud inference via Firebase AI Logic Google AI backend.
+       - **Pre-Conditions**:
+         - Strict data minimization (raw images, physical identities, and unapproved free text are omitted).
+         - Active App Check attestation token.
+         - Explicit modal user consent: The user is presented with a human-readable preview of the exact JSON payload and its cryptographic hash. Consent is strictly bound to this exact payload and run revision; any mutation of the payload invalidates the consent.
+  - **Telemetry Logging**:
+    - Telemetry records task type, requested inference mode, actual execution source (`ON_DEVICE` vs `IN_CLOUD`), duration in milliseconds, and pass/fail outcome.
+    - Raw user prompts, private notes, and credentials are never stored in telemetry logs.
 - **Consequences**:
-  - Protects student and researcher privacy by design.
-  - Eliminates data leakage to external LLMs.
-  - Avoids unexpected cloud compute bills and quota exhaustion.
+  - Eliminates unauthorized data leakage of confidential laboratory data.
+  - Provides mathematical certainty regarding what data leaves the browser.
+  - Transparently discloses synthetic records and actual model source.
 
 ---
 
@@ -119,11 +129,12 @@ This document records the foundational architectural and design decisions for La
     - Table `findings`: Detected discrepancies with source provenance.
     - Table `reviewEvents`: Immutable audit history of human decisions.
     - Table `telemetry`: Local inference telemetry events.
-  - **Protocol Immutability**: Once approved, a `ProtocolVersion` cannot be modified. Any changes generate a new version (`v1.1`, `v2.0`). Existing runs retain their original approved snapshot.
+  - **Protocol Immutability**: Once approved, a `ProtocolVersion` cannot be modified. Any changes generate a new version (`v1.1`, `v2.0`). Existing runs retain their original approved snapshot. A content hash (`sourceHash`) is computed to demonstrate content consistency across revisions, but it must not be described as cryptographic proof of authenticity or a tamper-proof audit system.
   - **Run Revisioning**: Any edit to measurements or evidence increments `run.revision` and marks existing verification findings and reports as `STALE`, requiring re-verification.
 - **Consequences**:
   - Reliable offline storage capable of handling megabytes of laboratory images.
   - Full auditability without retroactive mutation of historical scientific records.
+  - Clear, honest positioning of content hashing (demonstrates data consistency, not proof of authenticity).
 
 ---
 

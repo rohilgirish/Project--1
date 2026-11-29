@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LabTrace AI — Phase 1 Firebase Hybrid Inference Harness</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --canvas: #f6f5f0;
+        --surface: #fffefa;
+        --sidebar: #efeee7;
+        --line: #dedfd6;
+        --ink: #232a24;
+        --muted: #606b63;
+        --primary: #345b45;
+        --primary-dark: #244334;
+        --primary-selected: #e8ede4;
+        --warning: #925b22;
+        --warning-bg: #f9f0df;
+        --error: #a33d37;
+        --error-bg: #f9e9e6;
+        --tech-cloud: #365d75;
+        --radius: 5px;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        background-color: var(--canvas);
+        color: var(--ink);
+        font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 14px;
+        line-height: 1.5;
+        padding: 0;
+        margin: 0;
+      }
+
+      header {
+        background-color: var(--surface);
+        border-bottom: 1px solid var(--line);
+        padding: 12px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        height: 59px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+      }
+
+      .wordmark {
+        font-family: 'Source Serif 4', Georgia, serif;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        color: var(--primary-dark);
+      }
+
+      .brand-tag {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        letter-spacing: 1px;
+        color: var(--muted);
+        text-transform: uppercase;
+      }
+
+      .top-status {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .status-pill {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        font-weight: 500;
+        padding: 4px 10px;
+        border-radius: 12px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .status-pill.pass {
+        background-color: var(--primary-selected);
+        color: var(--primary-dark);
+        border: 1px solid #b8c9b4;
+      }
+
+      .status-pill.warning {
+        background-color: var(--warning-bg);
+        color: var(--warning);
+        border: 1px solid #e0c69a;
+      }
+
+      .status-pill.error {
+        background-color: var(--error-bg);
+        color: var(--error);
+        border: 1px solid #e8a9a5;
+      }
+
+      main {
+        max-width: 1360px;
+        margin: 24px auto;
+        padding: 0 24px;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+
+      .panel {
+        background-color: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 20px;
+      }
+
+      h2 {
+        font-family: 'Source Serif 4', Georgia, serif;
+        font-size: 18px;
+        font-weight: 600;
+        margin-bottom: 12px;
+        color: var(--primary-dark);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      p {
+        color: var(--muted);
+        margin-bottom: 14px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+
+      .btn {
+        background-color: var(--primary);
+        color: #fff;
+        border: none;
+        padding: 8px 14px;
+        border-radius: var(--radius);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background-color 0.15s ease;
+      }
+
+      .btn:hover {
+        background-color: var(--primary-dark);
+      }
+
+      .btn.secondary {
+        background-color: var(--sidebar);
+        color: var(--ink);
+        border: 1px solid var(--line);
+      }
+
+      .btn.secondary:hover {
+        background-color: #e2e1d7;
+      }
+
+      .btn.danger {
+        background-color: var(--error);
+      }
+
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .controls-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .control-card {
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 12px;
+        background: #fafaf7;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .control-card h4 {
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+
+      .control-card p {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 10px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+        margin-top: 12px;
+      }
+
+      th,
+      td {
+        padding: 8px 10px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+      }
+
+      th {
+        background-color: var(--sidebar);
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      code {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 12px;
+        background-color: #f0efe8;
+        padding: 2px 4px;
+        border-radius: 3px;
+      }
+
+      .badge {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 10px;
+        font-weight: 600;
+        padding: 2px 6px;
+        border-radius: 4px;
+        text-transform: uppercase;
+        display: inline-block;
+      }
+
+      .badge-pass {
+        background-color: var(--primary-selected);
+        color: var(--primary-dark);
+      }
+
+      .badge-fail {
+        background-color: var(--error-bg);
+        color: var(--error);
+      }
+
+      .badge-blocked {
+        background-color: var(--warning-bg);
+        color: var(--warning);
+      }
+
+      .badge-running {
+        background-color: #e3edf2;
+        color: var(--tech-cloud);
+      }
+
+      .badge-pending {
+        background-color: #eae9e2;
+        color: #797c75;
+      }
+
+      .source-tag {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--tech-cloud);
+      }
+
+      .evidence-cell {
+        font-size: 12px;
+        color: var(--ink);
+        max-width: 480px;
+        word-break: break-word;
+      }
+
+      .pre-box {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 12px;
+        background-color: #1f2520;
+        color: #d1d8cb;
+        padding: 12px;
+        border-radius: var(--radius);
+        max-height: 240px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+      }
+
+      .image-container {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+      }
+
+      .preview-box {
+        width: 320px;
+        height: 220px;
+        border: 1px dashed var(--line);
+        border-radius: var(--radius);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #fbfbfa;
+        overflow: hidden;
+      }
+
+      .preview-box img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+      }
+
+      .progress-container {
+        margin: 12px 0;
+        display: none;
+      }
+
+      .progress-bar {
+        height: 8px;
+        background: #e0dfd6;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        height: 100%;
+        background: var(--primary);
+        width: 0%;
+        transition: width 0.2s ease;
+      }
+
+      .config-input {
+        width: 100%;
+        padding: 6px 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 12px;
+        margin-bottom: 8px;
+      }
+
+      label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+        display: block;
+        margin-bottom: 3px;
+      }
+
+      .tag-synthetic {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 10px;
+        background-color: #e4e3d3;
+        color: #555745;
+        padding: 2px 5px;
+        border-radius: 3px;
+        font-weight: 600;
+        margin-left: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="wordmark">labtrace.</span>
+        <span class="brand-tag">Phase 1 Firebase Hybrid Inference Harness</span>
+      </div>
+      <div class="top-status">
+        <span id="system-status" class="status-pill warning">Firebase: Checking...</span>
+        <span id="model-status" class="status-pill warning">Gemini Nano: Diagnostic Pending</span>
+      </div>
+    </header>
+
+    <main>
+      <!-- Section 1: Diagnostics & Model Initialization -->
+      <section class="panel">
+        <h2>
+          1. Chrome Gemini Nano & Readiness Diagnostic
+          <div>
+            <button id="btn-check-readiness" class="btn secondary">Run Diagnostic Check</button>
+            <button id="btn-init-model" class="btn">Initialize On-Device Model</button>
+          </div>
+        </h2>
+        <p>
+          Verifies Chrome Prompt API capabilities and on-device model status. Official docs require:
+          <code>chrome://flags/#prompt-api-for-gemini-nano</code> (Enabled),
+          <code>chrome://flags/#prompt-api-for-gemini-nano-multimodal-input</code> (Enabled), and
+          <code>chrome://flags/#optimization-guide-on-device-model</code> (Enabled).
+        </p>
+
+        <div id="download-progress-wrapper" class="progress-container">
+          <div class="progress-bar">
+            <div id="download-progress-bar" class="progress-fill"></div>
+          </div>
+          <p id="download-progress-text" style="font-size: 12px; margin-top: 4px;">Downloading model...</p>
+        </div>
+      </section>
+
+      <!-- Section 2: Interactive Inference Controls -->
+      <section class="panel">
+        <h2>
+          2. Mandatory Controls & Test Suite Execution
+          <button id="btn-run-all" class="btn">Run All Mandatory Tests (T01–T12)</button>
+        </h2>
+        <p>
+          Execute isolated tests across the three approved inference workflows:
+          <code>ONLY_ON_DEVICE</code> (Private), <code>PREFER_ON_DEVICE</code> (Safe Fallback), and
+          <code>ONLY_IN_CLOUD</code> (Approved Synthesis).
+        </p>
+
+        <div class="controls-grid">
+          <div class="control-card">
+            <h4>Control 1: Local Text Inference</h4>
+            <p>Runs <code>ONLY_ON_DEVICE</code> text inference via Firebase AI Logic.</p>
+            <button id="btn-run-t04" class="btn secondary">Run T04 (Local Text)</button>
+          </div>
+
+          <div class="control-card">
+            <h4>Control 2 & 3: Local Image Extraction</h4>
+            <p>Extracts visible meter readings and validates against strict Zod schema.</p>
+            <button id="btn-run-t05-t06" class="btn secondary">Run T05 & T06 (Image Extraction)</button>
+          </div>
+
+          <div class="control-card">
+            <h4>Control 4: PREFER_ON_DEVICE Fallback</h4>
+            <p>Demonstrates genuine SDK cloud fallback on safe synthetic data.</p>
+            <button id="btn-run-t08" class="btn secondary">Run T08 (Safe Fallback)</button>
+          </div>
+
+          <div class="control-card">
+            <h4>Control 5: Private Data Fail-Closed</h4>
+            <p>Proves private records are never transmitted to cloud when local AI is absent.</p>
+            <button id="btn-run-t10" class="btn secondary">Run T10 (Fail-Closed)</button>
+          </div>
+
+          <div class="control-card">
+            <h4>Control 6: ONLY_IN_CLOUD Report</h4>
+            <p>Cloud inference for approved comparison narrative with consent binding.</p>
+            <button id="btn-run-t07" class="btn secondary">Run T07 (Cloud Narrative)</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3: Scientific Image Extraction Sample Studio -->
+      <section class="panel">
+        <h2>3. Multimodal Scientific Image Studio</h2>
+        <p>
+          Tests extraction of instrument type, reading, unit, and settings without hallucinating obscured digits.
+        </p>
+
+        <div class="image-container">
+          <div>
+            <div class="preview-box">
+              <img id="image-preview" src="/sample-multimeter.png" alt="Sample multimeter display" />
+            </div>
+            <div style="margin-top: 10px; display: flex; gap: 8px;">
+              <button id="btn-load-clear-sample" class="btn secondary" style="font-size: 11px;">Clear 219.8Ω Sample</button>
+              <button id="btn-load-unreadable-sample" class="btn secondary" style="font-size: 11px;">Unreadable Glare Sample</button>
+            </div>
+            <div style="margin-top: 10px;">
+              <label for="image-upload">Upload Custom Instrument Image (PNG/JPEG):</label>
+              <input type="file" id="image-upload" accept="image/png,image/jpeg" />
+            </div>
+          </div>
+
+          <div style="flex: 1;">
+            <h4>Structured Zod Validation Output:</h4>
+            <pre id="extraction-output" class="pre-box" style="margin-top: 6px;">Awaiting extraction execution...</pre>
+
+            <h4 style="margin-top: 12px;">Live Execution Log:</h4>
+            <pre id="raw-output" class="pre-box" style="margin-top: 6px;">Ready.</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: Mandatory Test Results Matrix (T01 - T12) -->
+      <section class="panel">
+        <h2>4. Mandatory Tests Matrix (T01 – T12)</h2>
+        <p>
+          Authoritative execution record reporting actual Pass, Fail, or Blocked outcomes with real evidence and measured latency.
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 50px;">Test</th>
+              <th>Test Name & Scope</th>
+              <th style="width: 90px;">Status</th>
+              <th>Requested Mode</th>
+              <th>Actual Source</th>
+              <th style="width: 80px;">Latency</th>
+              <th>Actual Evidence & Findings</th>
+            </tr>
+          </thead>
+          <tbody id="test-table-body">
+            <!-- Rendered by main.ts -->
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Section 5: Telemetry & Audit Log -->
+      <section class="panel">
+        <h2>5. Execution Telemetry & Latency Audit Log</h2>
+        <p>
+          Actual execution metadata logged via <code>performance.now()</code>. Does not infer actual source from requested mode.
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 80px;">Time</th>
+              <th>Task</th>
+              <th>Mode</th>
+              <th>Actual Source</th>
+              <th>Duration</th>
+              <th>Outcome</th>
+              <th>Execution Details</th>
+            </tr>
+          </thead>
+          <tbody id="telemetry-table-body">
+            <!-- Rendered by main.ts -->
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Section 6: Optional Firebase Credentials Override -->
+      <section class="panel">
+        <h2>6. Firebase Web Credentials Configuration</h2>
+        <p>
+          Configure credentials directly or place them in <code>.env.local</code>. Never commit credentials to version control.
+        </p>
+        <div class="grid-2">
+          <div>
+            <label for="cfg-api-key">VITE_FIREBASE_API_KEY:</label>
+            <input id="cfg-api-key" class="config-input" placeholder="AIzaSy..." />
+
+            <label for="cfg-project-id">VITE_FIREBASE_PROJECT_ID:</label>
+            <input id="cfg-project-id" class="config-input" placeholder="labtrace-ai-2026" />
+          </div>
+          <div>
+            <label for="cfg-app-id">VITE_FIREBASE_APP_ID:</label>
+            <input id="cfg-app-id" class="config-input" placeholder="1:123456789:web:abcdef" />
+
+            <label for="cfg-debug-token">VITE_FIREBASE_APPCHECK_DEBUG_TOKEN (Optional for localhost):</label>
+            <input id="cfg-debug-token" class="config-input" placeholder="00000000-0000-0000-0000-000000000000" />
+          </div>
+        </div>
+        <button id="btn-save-config" class="btn">Apply Credentials & Re-initialize</button>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
