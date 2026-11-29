@@ -73,6 +73,7 @@ export function createConsentGate(now: () => number = Date.now) {
     const p = preview, a = approved;
     // Invalidate synchronously before hashing or awaiting; prevents concurrent replay.
     revoke();
+    const generation = epoch;
     const policy = assessInferencePolicy(intent);
     if (!policy.allowed || !policy.requiresConsent || !p || !a || grant !== a ||
         now() >= p.expiresAt || exactRequest !== p.exactRequest ||
@@ -80,7 +81,7 @@ export function createConsentGate(now: () => number = Date.now) {
       throw new Error('Cloud consent missing, expired, reused or changed.');
     if (await requestDigest(exactRequest, intent) !== p.digest || a.digest !== p.digest)
       throw new Error('Cloud request digest mismatch.');
-    if (now() >= p.expiresAt) throw new Error('Cloud consent expired.');
+    if (generation !== epoch || now() >= p.expiresAt) throw new Error('Cloud consent revoked, superseded or expired.');
   }
   return { prepare, approve, consume, revoke };
 }

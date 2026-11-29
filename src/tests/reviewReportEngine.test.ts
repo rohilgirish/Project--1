@@ -61,6 +61,11 @@ describe('Consent and classification (no live transport)', () => {
   it('rejects private fallback before preparing approval', async () => {
     await expect(createConsentGate().prepare({...raw,mode:'PREFER_ON_DEVICE'},'private')).rejects.toThrow();
   });
+  it('rejects consent revoked while request digest is pending', async () => {
+    const gate=createConsentGate(); const p=await gate.prepare(summary,'original');
+    const g=gate.approve(p.id); const pending=gate.consume(g,summary,'original');
+    gate.revoke(); await expect(pending).rejects.toThrow();
+  });
   it('rejects a forged hash-only approval object', async () => {
     const gate=createConsentGate(); const p=await gate.prepare(summary,'original');
     const g=gate.approve(p.id);
