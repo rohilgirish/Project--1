@@ -1,4 +1,5 @@
 import { FirebaseTestHarness } from './harness';
+import { getModelForMode, InferenceMode } from './firebase';
 
 const harness = new FirebaseTestHarness();
 
@@ -119,19 +120,12 @@ document.getElementById('btn-check-readiness')?.addEventListener('click', async 
 document.getElementById('btn-init-model')?.addEventListener('click', async () => {
   try {
     rawOutput.textContent = 'Initializing on-device model via initializeDeviceModel()...';
-    const model = (harness.system as any).ai
-      ? (harness.system as any).ai.getGenerativeModel({ mode: 'only_on_device' })
-      : null;
-    if (model && model.initializeDeviceModel) {
-      await model.initializeDeviceModel((p: number) => {
-        harness.modelDownloadProgress = p;
-        renderState();
-      });
-      rawOutput.textContent = 'On-device model initialized successfully.';
-    } else {
-      rawOutput.textContent =
-        'initializeDeviceModel called. In this Chrome environment, window.ai.languageModel availability will dictate execution.';
-    }
+    const model = getModelForMode(harness.system, InferenceMode.ONLY_ON_DEVICE);
+    await model.initializeDeviceModel((p: number) => {
+      harness.modelDownloadProgress = p;
+      renderState();
+    });
+    rawOutput.textContent = 'On-device model initialized successfully.';
   } catch (err: any) {
     rawOutput.textContent = `Model initialization note: ${err?.message || err}`;
   }

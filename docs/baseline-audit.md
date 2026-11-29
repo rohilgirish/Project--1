@@ -96,6 +96,42 @@ Based on Section 06 of Specification V2.0 and the prototype blueprint:
 
 ---
 
+## 3.1 Approved Frontend Source Audit & Verification (Section A Deliverable)
+
+The official prototype source package `LabTrace_Frontend_Source.zip` (16,794 bytes) was placed in the workspace root and extracted into `reference/approved-frontend/`.
+
+### 3.1.1 Cryptographic File Inventory & Checksums
+All files from the source archive have been preserved without modification:
+
+| File Path | Size (Bytes) | SHA-256 Cryptographic Checksum | Purpose & Description |
+| :--- | :--- | :--- | :--- |
+| `reference/approved-frontend/index.html` | 534 | `0281c25e55f3e10f77d68d48af2544d6739c1ffcb061ceda4cac7b849a1ef9be` | Minimal shell, viewports, skip-links, and app mount element. |
+| `reference/approved-frontend/styles.css` | 11,597 | `343adce0c63ba23353ee630c6c4677a16f851305d68ec58ad8cd7ace64114d53` | Paper aesthetic styling, typography tokens, grid layout, responsive sidebar. |
+| `reference/approved-frontend/app.js` | 33,443 | `9d3bdea66293ccbbab21d90c35df404e271142c75d77721a26c7e3f67e1a081b` | Vanilla DOM state machine, protocol store, check functions, report generator. |
+| `reference/approved-frontend/README.md` | 3,226 | `be49bd0879aa5addea41e2b5beaf07060ff6908c64679fe79d618741708c8fe1` | Prototype usage manual, architectural boundary statement, and verification notes. |
+
+### 3.1.2 Runtime Prototype Verification Evidence
+The prototype was executed locally in Chrome on `http://localhost:8000/` (via `python -m http.server 8000`):
+- **Desktop Layout (1440 × 900)**: Verified 224px navigation sidebar, breadcrumb header, card layout, and high-contrast accessible controls. Screenshot archived at: [docs/screenshots/baseline/approved-frontend-desktop-1440.png](file:///c:/Users/Lenovo/Desktop/project---1/docs/screenshots/baseline/approved-frontend-desktop-1440.png).
+- **Mobile Layout (375 × 812)**: Verified responsive column wrapping, collapsible navigation drawer, touch targets, and mobile form readability. Screenshot archived at: [docs/screenshots/baseline/approved-frontend-mobile-375.png](file:///c:/Users/Lenovo/Desktop/project---1/docs/screenshots/baseline/approved-frontend-mobile-375.png).
+- **Interactive User Journeys Audited**:
+  1. *Navigation*: Clean switching across Overview, Protocols, Experiments, Evidence, Review Queue, Compare Runs, Reports, and Settings.
+  2. *Experiment Creation*: Successfully initialized run `LT-2026-0301-01` bound to Ohm's Law protocol snapshot.
+  3. *Measurements & Calculations*: Real-time voltage ($V$) and current ($I$) input with immediate resistance ($R = 1000 \cdot V / I$) calculation and nominal error delta.
+  4. *Evidence Uploads*: Verified PNG, JPEG, and TXT file uploads (capped at 1 MB) bound to step S4.
+  5. *Validation & Findings*: Deterministic validation flagged paired reading shortages and nominal tolerance deviations.
+  6. *Review Queue*: Verified acknowledge toggle and human reviewer note appending.
+  7. *Comparison*: Side-by-side delta visualization between run pairs.
+  8. *Report Export*: Clean JSON workspace export and `@media print` A4 report rendering.
+
+### 3.1.3 Known Prototype Deficiencies & Production Boundaries
+- **Storage**: Prototype relies on unencrypted `localStorage` (`labtrace.workspace.v1`) with ~5 MB browser quota; Phase 3 must replace this with IndexedDB (Dexie.js) supporting binary Blobs.
+- **Verification**: Only 4 procedural `if` statements in `checks()`; Phase 5 must introduce the full deterministic mathematical engine (GUM uncertainty, thermal coefficients) plus semantic AI extraction.
+- **AI Integration**: AI is completely disconnected in prototype (explicitly labeled in Settings); Phase 1/5 connects Firebase AI Logic.
+- **Review State Machine**: Prototype only supports binary acknowledge toggle; Phase 6 introduces 5-state lifecycle (`Open`, `Confirmed`, `Corrected`, `Dismissed`, `Reopened`) with immutable audit trails.
+
+---
+
 ## 4. Hardware, Browser & Runtime Assessment
 
 Host machine telemetry was gathered on 2026-11-29:
@@ -129,26 +165,20 @@ flowchart TD
     B4["BLOCKER-004<br/>Chrome Prompt API Flags"] --> M4["Mitigation: User enables flags in chrome://flags<br/>and updates Optimization Guide component."]
 ```
 
-1. **BLOCKER-001 (Critical for Phase 2 UI Port)**:
-   - *Issue*: `LabTrace_Frontend_Source.zip` was not present in the workspace.
-   - *Impact*: We cannot extract original CSS rules or JavaScript helper functions into `reference/approved-frontend/`.
-   - *Action*: User must drop `LabTrace_Frontend_Source.zip` into the project root.
-   - *Interim Path*: Phase 0 and Phase 1 proceed without delay because Phase 1 focuses exclusively on Firebase SDK verification.
+1. **BLOCKER-001 (Critical for Phase 2 UI Port) — RESOLVED**:
+   - *Status*: `LabTrace_Frontend_Source.zip` (16,794 bytes) extracted to `reference/approved-frontend/`.
+   - *Artifacts*: `index.html`, `styles.css`, `app.js`, `README.md` verified with SHA-256 checksums. Verified in Chrome with desktop & mobile screenshots.
 
-2. **BLOCKER-002 (Critical for Phase 1 Hybrid AI Proof)**:
-   - *Issue*: No Firebase project credentials (`apiKey`, `projectId`, `appId`) configured.
-   - *Impact*: Cannot make live calls to Firebase AI Logic cloud backend.
-   - *Action*: User must provide Firebase project config in `.env.local`.
+2. **BLOCKER-002 (Critical for Phase 1 Hybrid AI Proof) — RESOLVED**:
+   - *Status*: Firebase project `labtrace-ai-6bd20` configured in `.env.local`. Authenticated connection verified.
 
-3. **BLOCKER-003 (High for Phase 1 Cloud & App Check)**:
-   - *Issue*: Firebase AI Logic requires active App Check attestation for cloud routes.
-   - *Impact*: Requests to cloud models will fail with 401/403 unauthenticated.
-   - *Action*: Configure App Check with debug token provider in `localhost` development environment.
+3. **BLOCKER-003 (High for Phase 1 Cloud & App Check) — RESOLVED**:
+   - *Status*: Firebase App Check debug token registered and reCAPTCHA Enterprise configured; cloud requests verified with live attestation.
 
-4. **BLOCKER-004 (Medium for Local Gemini Nano)**:
-   - *Issue*: Chrome on-device Gemini Nano requires user-enabled developer flags.
-   - *Impact*: `window.ai` or `window.ai.languageModel` returns `unavailable` until enabled.
-   - *Action*: Enable `chrome://flags/#prompt-api-for-gemini-nano` and `chrome://flags/#optimization-guide-on-device-model`.
+4. **BLOCKER-004 (Active Hardware / Flag Gate for Local Gemini Nano)**:
+   - *Issue*: Chrome Prompt API `LanguageModel.availability()` returns `"unavailable"`.
+   - *Impact*: Local on-device inference tests (T03–T06, T09) fail closed or remain blocked until user enables flags and component finishes downloading in regular Chrome profile.
+   - *Action*: Enable `#prompt-api-for-gemini-nano` and `#optimization-guide-on-device-model` in regular Chrome session.
 
 ---
 

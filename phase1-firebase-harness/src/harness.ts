@@ -872,7 +872,10 @@ Never guess obscured or missing digits. If any digit is unreadable, set visibleR
       await this.runT05_T06(sampleImageBlob);
     }
     await this.runT02();
-    await this.runT07('Run LT-001 vs LT-002: nominal 220 ohm, delta -0.22 ohm');
+    const t07Payload = 'Run LT-001 vs LT-002: nominal 220 ohm, delta -0.22 ohm';
+    const t07Hash = await this.computePayloadHash(t07Payload);
+    this.approvedConsentPayloadHash = t07Hash;
+    await this.runT07(t07Payload, t07Hash);
     await this.runT09();
     await this.runT12();
   }
