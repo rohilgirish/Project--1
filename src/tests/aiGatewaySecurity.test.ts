@@ -1,0 +1,229 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { initializeApp, getApps, deleteApp } from 'firebase/app';
+import { getAI, GoogleAIBackend } from 'firebase/ai';
+import {
+  executeInference,
+  computePayloadHash,
+  getOrCreateModelInstance,
+  clearModelInstanceCache,
+  InferenceMode,
+  PayloadClassification,
+} from '../services/ai/aiGateway';
+import { FirebaseSystemState } from '../services/firebase/firebaseClient';
+
+describe('AI Gateway Security & Privacy Isolation Suite', () => {
+  let app: any;
+  let ai: any;
+
+  beforeEach(async () => {
+    clearModelInstanceCache();
+    vi.restoreAllMocks();
+    const existing = getApps();
+    for (const a of existing) {
+      await deleteApp(a);
+    }
+    app = initializeApp(
+      {
+        apiKey: 'AIzaFakeKeyForMockTesting',
+        projectId: 'labtrace-test',
+        appId: '1:1234567890:web:test-app-id',
+      },
+      'test-app'
+    );
+    ai = getAI(app, { backend: new GoogleAIBackend() });
+  });
+
+  const getMockFirebase = (): FirebaseSystemState => ({
+    app,
+    appCheck: null,
+    ai,
+    status: 'INITIALIZED',
+    config: {
+      projectId: 'labtrace-test',
+      cloudModel: 'gemini-2.5-flash',
+    },
+  });
+
+  it('1. ONLY_ON_DEVICE strictly fails closed when Prompt API is unavailable (zero network/cloud calls)', async () => {
+    const result = await executeInference(
+      getMockFirebase(),
+      'Bench voltage readings',
+      'ONLY_ON_DEVICE',
+      undefined,
+      'private_raw_data'
+    );
+    expect(result.success).toBe(false);
+    expect(result.source).toBe('none');
+    expect(result.error).toContain('Private raw bench data strictly fails closed');
+  });
+
+  it('2. Bar private_raw_data from cloud-capable modes (PREFER_ON_DEVICE and ONLY_IN_CLOUD)', async () => {
+    const resPrefer = await executeInference(
+      getMockFirebase(),
+      'V=5.0, I=22.7mA',
+      'PREFER_ON_DEVICE',
+      'some-hash',
+      'private_raw_data'
+    );
+    expect(resPrefer.success).toBe(false);
+    expect(resPrefer.error).toContain('Privacy violation: Raw benchmark data');
+
+    const resCloud = await executeInference(
+      getMockFirebase(),
+      'V=5.0, I=22.7mA',
+      'ONLY_IN_CLOUD',
+      'some-hash',
+      'private_raw_data'
+    );
+    expect(resCloud.success).toBe(false);
+    expect(resCloud.error).toContain('Privacy violation: Raw benchmark data');
+  });
+
+  it('3. PREFER_ON_DEVICE allows cloud fallback for approved_sanitized_summary ONLY with valid consent hash', async () => {
+    const summary = 'Ohm Law Run LT-001: 220 Ohm, Delta -0.22 Ohm';
+    const payloadType: PayloadClassification = 'approved_sanitized_summary';
+    const modelName = 'gemini-2.5-flash';
+
+    // Without consent hash: must fail
+    const noConsent = await executeInference(
+      getMockFirebase(),
+      summary,
+      'PREFER_ON_DEVICE',
+      undefined,
+      payloadType,
+      modelName
+    );
+    expect(noConsent.success).toBe(false);
+    expect(noConsent.error).toContain('requires explicit user consent hash');
+
+    // With invalid/mismatched consent hash: must fail
+    const mismatch = await executeInference(
+      getMockFirebase(),
+      summary,
+      'PREFER_ON_DEVICE',
+      'bad-hash-12345',
+      payloadType,
+      modelName
+    );
+    expect(mismatch.success).toBe(false);
+    expect(mismatch.error).toContain('Fallback consent mismatch');
+  });
+
+  it('4. ONLY_IN_CLOUD strictly requires matching cryptographic payload consent hash', async () => {
+    const payload = 'Synthesized test protocol summary';
+    const payloadType: PayloadClassification = 'synthetic_demo';
+    const modelName = 'gemini-2.5-flash';
+
+    const validHash = await computePayloadHash(payload, payloadType, modelName);
+
+    // Mismatched hash
+    const tampered = await executeInference(
+      getMockFirebase(),
+      payload + ' modified',
+      'ONLY_IN_CLOUD',
+      validHash,
+      payloadType,
+      modelName
+    );
+    expect(tampered.success).toBe(false);
+    expect(tampered.error).toContain('Consent mismatch');
+  });
+
+  it('5. Source attribution strictly defaults to "unknown" when inferenceSource is absent or unrecognized', async () => {
+    const summary = 'Sanitized Summary';
+    const payloadType: PayloadClassification = 'approved_sanitized_summary';
+    const modelName = 'gemini-2.5-flash';
+    const validHash = await computePayloadHash(summary, payloadType, modelName);
+
+    const modelInstance = getOrCreateModelInstance(ai, modelName, InferenceMode.ONLY_IN_CLOUD);
+    vi.spyOn(modelInstance, 'generateContent').mockResolvedValue({
+      response: {
+        text: () => 'AI Result',
+        // No inferenceSource property
+      } as any,
+    } as any);
+
+    const result = await executeInference(
+      getMockFirebase(),
+      summary,
+      'ONLY_IN_CLOUD',
+      validHash,
+      payloadType,
+      modelName
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.source).toBe('unknown'); // Never defaults to 'in_cloud' or 'on_device'!
+  });
+
+  it('6. Source attribution correctly records "in_cloud" and "on_device" when provided by SDK', async () => {
+    const summary = 'Sanitized Summary 2';
+    const payloadType: PayloadClassification = 'approved_sanitized_summary';
+    const modelName = 'gemini-2.5-flash';
+    const validHash = await computePayloadHash(summary, payloadType, modelName);
+
+    const modelInstance = getOrCreateModelInstance(ai, modelName, InferenceMode.ONLY_IN_CLOUD);
+    vi.spyOn(modelInstance, 'generateContent').mockResolvedValue({
+      response: {
+        text: () => 'Cloud Result',
+        inferenceSource: 'in_cloud',
+      } as any,
+    } as any);
+
+    const result = await executeInference(
+      getMockFirebase(),
+      summary,
+      'ONLY_IN_CLOUD',
+      validHash,
+      payloadType,
+      modelName
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.source).toBe('in_cloud');
+  });
+
+  it('7. computePayloadHash fails closed if crypto.subtle is unavailable', async () => {
+    const originalSubtle = globalThis.crypto?.subtle;
+    try {
+      Object.defineProperty(globalThis.crypto, 'subtle', {
+        value: undefined,
+        configurable: true,
+      });
+
+      await expect(computePayloadHash('test')).rejects.toThrow(
+        'Web Crypto API unavailable: Cannot compute cryptographic payload consent hash.'
+      );
+    } finally {
+      Object.defineProperty(globalThis.crypto, 'subtle', {
+        value: originalSubtle,
+        configurable: true,
+      });
+    }
+  });
+
+  it('8. Model instance cache partitions models by app, mode, and modelName', () => {
+    const appA = initializeApp(
+      { apiKey: 'AIzaFakeKeyA', projectId: 'labtrace-test-a', appId: '1:1:web:a' },
+      'appA'
+    );
+    const appB = initializeApp(
+      { apiKey: 'AIzaFakeKeyB', projectId: 'labtrace-test-b', appId: '1:2:web:b' },
+      'appB'
+    );
+    const aiA = getAI(appA, { backend: new GoogleAIBackend() });
+    const aiB = getAI(appB, { backend: new GoogleAIBackend() });
+
+    const model1 = getOrCreateModelInstance(aiA, 'gemini-2.5-flash', InferenceMode.ONLY_IN_CLOUD);
+    const model2 = getOrCreateModelInstance(aiA, 'gemini-2.5-flash', InferenceMode.PREFER_ON_DEVICE);
+    const model3 = getOrCreateModelInstance(aiB, 'gemini-2.5-flash', InferenceMode.ONLY_IN_CLOUD);
+    const model1Cached = getOrCreateModelInstance(aiA, 'gemini-2.5-flash', InferenceMode.ONLY_IN_CLOUD);
+
+    // Same app, mode, model returns cached instance
+    expect(model1).toBe(model1Cached);
+    // Different mode returns different instance
+    expect(model1).not.toBe(model2);
+    // Different app returns different instance
+    expect(model1).not.toBe(model3);
+  });
+});

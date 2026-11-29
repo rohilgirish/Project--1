@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { RefreshCw, Download, RotateCcw, AlertTriangle } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { RefreshCw, Download, Upload, RotateCcw, AlertTriangle, Database } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { checkPromptApiAvailability } from '../services/ai/aiGateway';
 import { Tag } from '../components/feedback/Tag';
@@ -9,11 +9,16 @@ export const SettingsPage: React.FC = () => {
   const {
     state,
     firebase,
+    saveStatus,
     setCloudPrivacyConsent,
     exportWorkspaceJson,
+    importWorkspaceJson,
     resetWorkspace,
     showToast,
   } = useWorkspace();
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showResetModal, setShowResetModal] = useState(false);
 
   const [modelState, setModelState] = useState<{
     availability: PromptApiAvailability;
@@ -50,10 +55,21 @@ export const SettingsPage: React.FC = () => {
     showToast('Exported workspace JSON');
   };
 
-  const handleReset = async () => {
-    if (confirm('Are you sure you want to reset all records to the approved demonstration dataset?')) {
-      await resetWorkspace();
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await importWorkspaceJson(text);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch {
+      // Toast displayed by context
     }
+  };
+
+  const handleResetConfirm = async () => {
+    setShowResetModal(false);
+    await resetWorkspace();
   };
 
   return (
@@ -152,6 +168,19 @@ export const SettingsPage: React.FC = () => {
           <h2>Local workspace storage</h2>
         </div>
 
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px', flexWrap: 'wrap' }}>
+          <span className="small" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Database size={14} style={{ color: 'var(--green)' }} />
+            <strong>Engine:</strong> IndexedDB (Dexie.js v4 • 11 versioned tables)
+          </span>
+          <span className="small">
+            <strong>Status:</strong>{' '}
+            <Tag variant={saveStatus === 'error' ? 'error' : saveStatus === 'saving' ? 'warn' : 'ok'}>
+              {saveStatus === 'error' ? 'Write error' : saveStatus === 'saving' ? 'Saving...' : 'Synced to disk'}
+            </Tag>
+          </span>
+        </div>
+
         <div className="callout warn" style={{ marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
             <AlertTriangle size={15} />
@@ -169,12 +198,51 @@ export const SettingsPage: React.FC = () => {
             <span>Export workspace JSON</span>
           </button>
 
-          <button className="btn danger" onClick={handleReset}>
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            accept=".json,application/json"
+            style={{ display: 'none' }}
+          />
+
+          <button className="btn ghost" onClick={() => fileInputRef.current?.click()}>
+            <Upload size={14} />
+            <span>Import workspace backup</span>
+          </button>
+
+          <button className="btn danger" onClick={() => setShowResetModal(true)}>
             <RotateCcw size={14} />
             <span>Reset sample records</span>
           </button>
         </div>
       </div>
+
+      {showResetModal && (
+        <div className="dialog-overlay" role="dialog" aria-modal="true">
+          <div className="dialog" style={{ maxWidth: '420px' }}>
+            <div className="dialog-header">
+              <h3>Confirm Workspace Reset</h3>
+            </div>
+            <div className="dialog-body">
+              <p className="small" style={{ lineHeight: 1.5 }}>
+                Resetting the workspace will overwrite all current runs and records in IndexedDB with the pristine demonstration dataset.
+              </p>
+              <p className="small warn" style={{ marginTop: '8px' }}>
+                This action cannot be undone. Consider exporting a workspace JSON backup first.
+              </p>
+            </div>
+            <div className="dialog-footer">
+              <button className="btn ghost" onClick={() => setShowResetModal(false)}>
+                Cancel
+              </button>
+              <button className="btn danger" onClick={handleResetConfirm}>
+                Yes, Reset Workspace
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

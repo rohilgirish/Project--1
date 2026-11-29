@@ -1,0 +1,163 @@
+import Dexie, { type Table } from 'dexie';
+import {
+  Discipline,
+  FindingStatus,
+  RunStatus,
+  StepKind,
+} from '../../domain/models/types';
+
+export interface ProtocolRecord {
+  id: string; // e.g. "P-001"
+  title: string;
+  discipline: Discipline;
+  activeVersionId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProtocolVersionRecord {
+  id: string; // e.g. "PV-P-001-v1.0"
+  protocolId: string;
+  version: string; // e.g. "1.0"
+  description: string;
+  steps: Array<{ id: string; text: string; kind: StepKind }>;
+  requiredTrials: number;
+  nominal: number;
+  tolerancePercent?: number;
+  sourceHash: string;
+  approvedAt: string;
+  createdAt: string;
+}
+
+export interface RunRecord {
+  id: string; // e.g. "LT-001"
+  protocolVersionId: string;
+  protocolId: string;
+  title: string;
+  status: RunStatus;
+  resistor: string;
+  settings: string;
+  notes: string;
+  revisionNumber: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RunRevisionRecord {
+  id: string; // e.g. "REV-LT-001-1"
+  runId: string;
+  revisionNumber: number;
+  createdAt: string;
+  contentHash: string;
+  snapshot: any;
+}
+
+export interface MeasurementRecord {
+  id: string; // e.g. "m1"
+  runId: string;
+  stepId: string;
+  trialNumber: number;
+  v: string;
+  i: string;
+  recordedAt: string;
+}
+
+export interface EvidenceRecord {
+  id: string; // e.g. "E-001"
+  runId: string;
+  stepId: string;
+  filename: string;
+  mimeType: string;
+  contentHash: string;
+  blob: Blob;
+  textContent?: string;
+  createdAt: string;
+}
+
+export interface FindingRecord {
+  id: string;
+  runId: string;
+  requirementId: string;
+  stepId: string;
+  severity: 'error' | 'warn' | 'info';
+  title: string;
+  detail: string;
+  status: FindingStatus;
+  source: 'Rule-based check' | 'AI semantic check';
+  evidenceIds: string[];
+  createdAt: string;
+}
+
+export interface ReviewEventRecord {
+  id: string;
+  findingId: string;
+  runId: string;
+  previousStatus?: FindingStatus;
+  newStatus: FindingStatus;
+  reviewerNote: string;
+  createdAt: string;
+}
+
+export interface InferenceEventRecord {
+  id: string;
+  runId: string;
+  operation: string;
+  requestedMode: string;
+  actualSource: 'on_device' | 'in_cloud' | 'unknown' | 'none';
+  success: boolean;
+  errorMessage?: string;
+  createdAt: string;
+}
+
+export interface ReportRecord {
+  id: string;
+  runId: string;
+  runRevisionId: string;
+  generatedAt: string;
+  contentHash: string;
+  markdownContent: string;
+}
+
+export interface SettingsRecord {
+  id: string; // "app_settings"
+  schemaVersion: number;
+  cloudPrivacyConsent: boolean;
+  legacyMigratedAt?: string;
+  updatedAt: string;
+}
+
+export class LabTraceDatabase extends Dexie {
+  public protocols!: Table<ProtocolRecord, string>;
+  public protocolVersions!: Table<ProtocolVersionRecord, string>;
+  public runs!: Table<RunRecord, string>;
+  public runRevisions!: Table<RunRevisionRecord, string>;
+  public measurements!: Table<MeasurementRecord, string>;
+  public evidence!: Table<EvidenceRecord, string>;
+  public findings!: Table<FindingRecord, string>;
+  public reviewEvents!: Table<ReviewEventRecord, string>;
+  public inferenceEvents!: Table<InferenceEventRecord, string>;
+  public reports!: Table<ReportRecord, string>;
+  public settings!: Table<SettingsRecord, string>;
+
+  constructor(databaseName: string = 'LabTraceDatabase') {
+    super(databaseName);
+
+    // Version 1 Schema indexing all 11 tables according to V2.0 Specification
+    this.version(1).stores({
+      protocols: 'id, title, activeVersionId, createdAt, updatedAt',
+      protocolVersions: 'id, protocolId, version, sourceHash, approvedAt, createdAt',
+      runs: 'id, protocolVersionId, title, status, createdAt, updatedAt, revisionNumber',
+      runRevisions: 'id, runId, revisionNumber, createdAt, contentHash',
+      measurements: 'id, runId, stepId, trialNumber, recordedAt',
+      evidence: 'id, runId, stepId, filename, mimeType, contentHash, createdAt',
+      findings: 'id, runId, requirementId, severity, status, createdAt',
+      reviewEvents: 'id, findingId, runId, previousStatus, newStatus, createdAt',
+      inferenceEvents: 'id, runId, operation, requestedMode, actualSource, success, createdAt',
+      reports: 'id, runId, runRevisionId, generatedAt, contentHash',
+      settings: 'id, schemaVersion',
+    });
+  }
+}
+
+// Global singleton instance for production usage
+export const db = new LabTraceDatabase();

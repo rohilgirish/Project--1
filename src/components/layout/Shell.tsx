@@ -7,7 +7,7 @@ import { useWorkspace } from '../../state/WorkspaceContext';
 
 export const Shell: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { toastMessage } = useWorkspace();
+  const { toastMessage, saveError } = useWorkspace();
 
   return (
     <div className="shell">
@@ -17,6 +17,11 @@ export const Shell: React.FC = () => {
         <Topbar onToggleMenu={() => setMobileMenuOpen(!mobileMenuOpen)} />
 
         <main id="main" className="main">
+          {saveError && (
+            <div className="callout error" style={{ margin: '16px 24px 0 24px' }} role="alert">
+              <strong>Database Write Error:</strong> {saveError}
+            </div>
+          )}
           <Outlet />
           <Footer />
         </main>

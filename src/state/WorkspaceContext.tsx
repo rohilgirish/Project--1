@@ -7,14 +7,19 @@ import {
   Finding,
   AuditLog,
 } from '../domain/models/types';
-import { LocalStorageAdapter } from '../services/persistence/localStorageAdapter';
+import { IndexedDbAdapter } from '../services/persistence/indexedDbAdapter';
 import { runDeterministicChecks } from '../domain/validation/deterministicRules';
 import { createSeedWorkspace } from '../domain/models/seed';
 import { initFirebaseSystem, readEnvironmentConfig, FirebaseSystemState } from '../services/firebase/firebaseClient';
 
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
 interface WorkspaceContextType {
   state: WorkspaceState;
   isLoading: boolean;
+  isHydrating: boolean;
+  saveStatus: SaveStatus;
+  saveError: string | null;
   firebase: FirebaseSystemState;
   toastMessage: string | null;
   showToast: (msg: string) => void;
@@ -37,16 +42,20 @@ interface WorkspaceContextType {
   // Workspace Actions
   setCloudPrivacyConsent: (consent: boolean) => void;
   exportWorkspaceJson: () => Promise<string>;
+  importWorkspaceJson: (jsonStr: string) => Promise<void>;
   resetWorkspace: () => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextType | null>(null);
 
-const storageAdapter = new LocalStorageAdapter();
+const storageAdapter = new IndexedDbAdapter();
 
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<WorkspaceState>(() => createSeedWorkspace());
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isHydrating, setIsHydrating] = useState(true);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [firebase] = useState<FirebaseSystemState>(() =>
     initFirebaseSystem(readEnvironmentConfig())
@@ -59,31 +68,64 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }, 3000);
   }, []);
 
-  // Initialize workspace from persistence
+  // Initialize workspace from IndexedDB persistence
   useEffect(() => {
-    storageAdapter.loadWorkspace().then((loaded) => {
-      // Re-run checks for any runs loaded
-      const hydratedRuns = loaded.runs.map((r) => {
-        const proto = r.protocolSnapshot || loaded.protocols.find((p) => p.id === r.protocolId);
-        const checks = runDeterministicChecks(r, proto);
-        return {
-          ...r,
-          checks,
-        };
+    let mounted = true;
+    storageAdapter.loadWorkspace()
+      .then((loaded) => {
+        if (!mounted) return;
+        // Re-run checks for any runs loaded
+        const hydratedRuns = loaded.runs.map((r) => {
+          const proto = r.protocolSnapshot || loaded.protocols.find((p) => p.id === r.protocolId);
+          const checks = runDeterministicChecks(r, proto);
+          return {
+            ...r,
+            checks,
+          };
+        });
+        setState({
+          ...loaded,
+          runs: hydratedRuns,
+        });
+        setIsLoading(false);
+        setIsHydrating(false);
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        console.error('Failed to load workspace from IndexedDB:', err);
+        setIsLoading(false);
+        setIsHydrating(false);
+        setSaveStatus('error');
+        setSaveError(err?.message || 'Database initialization error');
       });
-      setState({
-        ...loaded,
-        runs: hydratedRuns,
-      });
-      setIsLoading(false);
-    });
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  // Save changes to persistence adapter
-  const persist = useCallback((nextState: WorkspaceState) => {
-    setState(nextState);
-    storageAdapter.saveWorkspace(nextState);
-  }, []);
+  // Save changes to Dexie persistence adapter
+  const persist = useCallback(
+    (nextState: WorkspaceState) => {
+      setState(nextState);
+      setSaveStatus('saving');
+      setSaveError(null);
+
+      storageAdapter
+        .saveWorkspace(nextState)
+        .then(() => {
+          setSaveStatus('saved');
+        })
+        .catch((err: any) => {
+          console.error('IndexedDB save failed:', err);
+          setSaveStatus('error');
+          const msg = err?.message || 'Database write error';
+          setSaveError(msg);
+          showToast(`Database write error: ${msg}`);
+        });
+    },
+    [showToast]
+  );
 
   const getRun = useCallback(
     (id: string) => state.runs.find((r) => r.id === id),
@@ -189,6 +231,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const run = getRun(runId);
       if (!run) return;
 
+      // Reject whitespace-only input
+      if (value.length > 0 && value.trim().length === 0) {
+        return;
+      }
+
+      // Retain full float precision in string format
       const updatedMeasurements = run.measurements.map((m) =>
         m.id === trialId ? { ...m, [field]: value } : m
       );
@@ -383,16 +431,55 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return storageAdapter.exportJson();
   }, []);
 
+  const importWorkspaceJson = useCallback(
+    async (jsonStr: string) => {
+      setSaveStatus('saving');
+      try {
+        const imported = await storageAdapter.importJson(jsonStr);
+        const hydratedRuns = imported.runs.map((r) => {
+          const proto = r.protocolSnapshot || imported.protocols.find((p) => p.id === r.protocolId);
+          const checks = runDeterministicChecks(r, proto);
+          return { ...r, checks };
+        });
+        setState({ ...imported, runs: hydratedRuns });
+        setSaveStatus('saved');
+        showToast('Workspace backup successfully restored');
+      } catch (err: any) {
+        setSaveStatus('error');
+        setSaveError(err?.message || 'Failed to import backup JSON');
+        showToast(`Import error: ${err?.message || 'Invalid format'}`);
+        throw err;
+      }
+    },
+    [showToast]
+  );
+
   const resetWorkspace = useCallback(async () => {
-    const seed = await storageAdapter.resetWorkspace();
-    setState(seed);
-    showToast('Reset sample records to default');
+    setSaveStatus('saving');
+    try {
+      const seed = await storageAdapter.resetWorkspace();
+      const hydratedRuns = seed.runs.map((r) => {
+        const proto = r.protocolSnapshot || seed.protocols.find((p) => p.id === r.protocolId);
+        const checks = runDeterministicChecks(r, proto);
+        return { ...r, checks };
+      });
+      setState({ ...seed, runs: hydratedRuns });
+      setSaveStatus('saved');
+      showToast('Reset sample records to default seed state');
+    } catch (err: any) {
+      setSaveStatus('error');
+      setSaveError(err?.message || 'Reset failed');
+      showToast(`Reset error: ${err?.message || 'Database error'}`);
+    }
   }, [showToast]);
 
   const value = useMemo(
     () => ({
       state,
       isLoading,
+      isHydrating,
+      saveStatus,
+      saveError,
       firebase,
       toastMessage,
       showToast,
@@ -412,11 +499,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateProtocol,
       setCloudPrivacyConsent,
       exportWorkspaceJson,
+      importWorkspaceJson,
       resetWorkspace,
     }),
     [
       state,
       isLoading,
+      isHydrating,
+      saveStatus,
+      saveError,
       firebase,
       toastMessage,
       showToast,
@@ -436,6 +527,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateProtocol,
       setCloudPrivacyConsent,
       exportWorkspaceJson,
+      importWorkspaceJson,
       resetWorkspace,
     ]
   );

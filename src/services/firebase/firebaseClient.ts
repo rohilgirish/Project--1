@@ -1,5 +1,5 @@
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider, CustomProvider, AppCheck } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, AppCheck } from 'firebase/app-check';
 import { getAI, GoogleAIBackend } from 'firebase/ai';
 
 export interface FirebaseEnvironmentConfig {
@@ -63,20 +63,17 @@ export function initFirebaseSystem(config: FirebaseEnvironmentConfig): FirebaseS
     let appCheck: AppCheck | null = null;
     if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
       try {
-        if (import.meta.env.DEV && config.appCheckDebugToken) {
-          (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = config.appCheckDebugToken;
+        if (import.meta.env.DEV) {
+          const debugToken = config.appCheckDebugToken || true;
+          (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
+        } else {
+          delete (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN;
+        }
+
+        const siteKey = config.recaptchaKey || (import.meta.env.DEV ? 'debug-site-key' : '');
+        if (siteKey) {
           appCheck = initializeAppCheck(app, {
-            provider: new CustomProvider({
-              getToken: async () => ({
-                token: config.appCheckDebugToken!,
-                expireTimeMillis: Date.now() + 60 * 60 * 1000,
-              }),
-            }),
-            isTokenAutoRefreshEnabled: true,
-          });
-        } else if (config.recaptchaKey) {
-          appCheck = initializeAppCheck(app, {
-            provider: new ReCaptchaEnterpriseProvider(config.recaptchaKey),
+            provider: new ReCaptchaEnterpriseProvider(siteKey),
             isTokenAutoRefreshEnabled: true,
           });
         }

@@ -44,7 +44,8 @@ describe('Privacy Gateway, Cryptographic Consent & Inference Routing', () => {
         dummyFirebase,
         modifiedPayload,
         'ONLY_IN_CLOUD',
-        approvedHash
+        approvedHash,
+        'approved_sanitized_summary'
       );
       expect(result.success).toBe(false);
       expect(result.source).toBe('none');
@@ -52,18 +53,26 @@ describe('Privacy Gateway, Cryptographic Consent & Inference Routing', () => {
     });
 
     it('rejects ONLY_IN_CLOUD requests if consent hash is completely absent', async () => {
-      const result = await executeInference(dummyFirebase, 'Some summary', 'ONLY_IN_CLOUD');
+      const result = await executeInference(
+        dummyFirebase,
+        'Some summary',
+        'ONLY_IN_CLOUD',
+        undefined,
+        'approved_sanitized_summary'
+      );
       expect(result.success).toBe(false);
       expect(result.source).toBe('none');
       expect(result.error).toContain('Explicit user consent hash is required');
     });
 
-    it('ensures PREFER_ON_DEVICE cannot transmit unapproved raw records to cloud without consent', async () => {
+    it('ensures PREFER_ON_DEVICE cannot transmit unapproved records to cloud without consent', async () => {
       // In this environment, prompt API is unavailable. PREFER_ON_DEVICE should fail closed without consent
       const result = await executeInference(
         dummyFirebase,
         'Raw bench observation records',
-        'PREFER_ON_DEVICE'
+        'PREFER_ON_DEVICE',
+        undefined,
+        'approved_sanitized_summary'
       );
       expect(result.success).toBe(false);
       expect(result.source).toBe('none');

@@ -158,7 +158,58 @@ Acceptance Evidence:
 Active Blocker Registry:
 - T03, T04, T05, T06, T09 remain BLOCKED (Local Gemini Nano unavailable in host browser session).
 - Successful cloud fallback (T08: PASS) does not establish local model capability.
-Next Phase Authorized: Phase 3 (Data Model & Offline Persistence) — PENDING USER APPROVAL (STOPPED)
+Next Phase Authorized: Phase 3 (Data Model & Offline Persistence) — AUTHORIZED & COMPLETED
+```
+
+---
+
+## Phase 3: Data Model & Offline Persistence (Dexie.js / IndexedDB)
+
+- **Milestone**: Phase 3 — Database, Binary Evidence & Persistence Architecture
+- **Authorization Date**: 2026-11-30
+- **Status**: **COMPLETED & VERIFIED (52 Vitest Tests Passing, Ralph Loop Clean, Awaiting Independent Audit)**
+- **Author / Reviewer**: Antigravity AI Assistant
+
+### Phase 3 Scope & Deliverables
+- [x] **Priority 0 — Critical AI Gateway Corrections**:
+  - Implemented official Firebase hybrid inference modes (`InferenceMode.ONLY_ON_DEVICE`, `InferenceMode.PREFER_ON_DEVICE`, `InferenceMode.ONLY_IN_CLOUD`).
+  - Cached model instances by `${ai.app.name}:${mode}:${modelName}`.
+  - Barred raw bench observations (`private_raw_data`) from cloud-capable modes.
+  - Implemented cryptographic payload consent hash binding via SHA-256 over `${payloadType}:${promptText}:${modelName}`.
+  - Fail-closed Web Crypto check (throws Error if `crypto.subtle` is unavailable).
+  - SDK source attribution strictly defaults to `'unknown'` if missing or unrecognized (zero fabricated sources).
+  - App Check debug provider uses standard `ReCaptchaEnterpriseProvider` strictly gated to `import.meta.env.DEV`.
+  - Added 8 AI Gateway security regression tests in `src/tests/aiGatewaySecurity.test.ts`.
+- [x] **Priority 1 — Phase 3 Database & Persistence**:
+  - Installed `dexie@^4.4.7` and `fake-indexeddb@^6.2.8`.
+  - Defined `LabTraceDatabase` with 11 versioned relational tables in `src/services/persistence/database.ts`.
+  - Implemented binary `Blob` storage for evidence items with SHA-256 cryptographic hashes.
+  - Implemented `TransactionService` for atomic run revisions (`REV-<runId>-<revNum>`) and content hashing.
+  - Implemented `MigrationService` for idempotent migration from `labtrace.workspace.v1` into Dexie.
+  - Implemented `IndexedDbAdapter` satisfying `WorkspacePersistenceAdapter`.
+  - Integrated `WorkspaceContext` with reactive `saveStatus` (`idle`, `saving`, `saved`, `error`), write error banners, and JSON export/import.
+  - Enforced whitespace-only numeric rejection and floating-point precision preservation.
+- [x] **Priority 2 — Release & Repository Hygiene**:
+  - Untracked `phase1b-source-review.zip` from git tracking cache (`git rm --cached`).
+  - Added Apache 2.0 `LICENSE` file.
+  - Added ADR-009 to `docs/decisions.md`.
+  - Full Ralph Loop verification: 52 / 52 Vitest tests pass across 10 test suites; strict `tsc --noEmit` exits with code 0; `vite build` exits with code 0.
+  - Zero exposed debug tokens or private keys in Git working tree.
+
+### Phase 3 Acceptance Sign-off
+```markdown
+Phase: Phase 3 (Data Model & Offline Persistence)
+Reviewer: User & Independent Auditor Sign-off Required
+Status: COMPLETED (52/52 Tests Passing; 0 Errors; Phase Gate Hold)
+Acceptance Evidence:
+- Dexie.js v4 IndexedDB database initialized with 11 versioned tables.
+- Binary Blob storage verified with SHA-256 integrity checks.
+- Atomic revisions and idempotent legacy migration verified.
+- 52 Vitest tests passing across 10 test suites (scientificMath, deterministicRules, entitySchemas, functionalFlows, aiGatewaySecurity, privacyGateway, measureTable, reports, navigation, persistenceIndexedDb).
+- Strict TypeScript check (`tsc --noEmit`) passes with 0 errors.
+- Production build (`tsc && vite build`) passes in 4.88s.
+- Zero secrets or debug tokens committed.
+Next Phase: Phase 4 (Protocol Intelligence & Run Workflow) — HARD GATE: STOPPED AWAITING INDEPENDENT AUDIT
 ```
 
 ---
@@ -254,5 +305,56 @@ Acceptance Evidence:
 Active Blocker Registry:
 - T03, T04, T05, T06, T09 remain BLOCKED (Local Gemini Nano unavailable in host browser session).
 - Successful cloud fallback (T08: PASS) does not establish local model capability.
-Next Phase Authorized: Phase 3 (Data Model & Offline Persistence) — PENDING USER APPROVAL (STOPPED)
+Next Phase Authorized: Phase 3 (Data Model & Offline Persistence) — AUTHORIZED & COMPLETED
+```
+
+---
+
+## Phase 3: Data Model & Offline Persistence (Dexie.js / IndexedDB)
+
+- **Milestone**: Phase 3 — Database, Binary Evidence & Persistence Architecture
+- **Authorization Date**: 2026-11-30
+- **Status**: **COMPLETED & VERIFIED (52 Vitest Tests Passing, Ralph Loop Clean, Awaiting Independent Audit)**
+- **Author / Reviewer**: Antigravity AI Assistant
+
+### Phase 3 Scope & Deliverables
+- [x] **Priority 0 — Critical AI Gateway Corrections**:
+  - Implemented official Firebase hybrid inference modes (`InferenceMode.ONLY_ON_DEVICE`, `InferenceMode.PREFER_ON_DEVICE`, `InferenceMode.ONLY_IN_CLOUD`).
+  - Cached model instances by `${ai.app.name}:${mode}:${modelName}`.
+  - Barred raw bench observations (`private_raw_data`) from cloud-capable modes.
+  - Implemented cryptographic payload consent hash binding via SHA-256 over `${payloadType}:${promptText}:${modelName}`.
+  - Fail-closed Web Crypto check (throws Error if `crypto.subtle` is unavailable).
+  - SDK source attribution strictly defaults to `'unknown'` if missing or unrecognized (zero fabricated sources).
+  - App Check debug provider uses standard `ReCaptchaEnterpriseProvider` strictly gated to `import.meta.env.DEV`.
+  - Added 8 AI Gateway security regression tests in `src/tests/aiGatewaySecurity.test.ts`.
+- [x] **Priority 1 — Phase 3 Database & Persistence**:
+  - Installed `dexie@^4.4.7` and `fake-indexeddb@^6.2.8`.
+  - Defined `LabTraceDatabase` with 11 versioned relational tables in `src/services/persistence/database.ts`.
+  - Implemented binary `Blob` storage for evidence items with SHA-256 cryptographic hashes.
+  - Implemented `TransactionService` for atomic run revisions (`REV-<runId>-<revNum>`) and content hashing.
+  - Implemented `MigrationService` for idempotent migration from `labtrace.workspace.v1` into Dexie.
+  - Implemented `IndexedDbAdapter` satisfying `WorkspacePersistenceAdapter`.
+  - Integrated `WorkspaceContext` with reactive `saveStatus` (`idle`, `saving`, `saved`, `error`), write error banners, and JSON export/import.
+  - Enforced whitespace-only numeric rejection and floating-point precision preservation.
+- [x] **Priority 2 — Release & Repository Hygiene**:
+  - Untracked `phase1b-source-review.zip` from git tracking cache (`git rm --cached`).
+  - Added Apache 2.0 `LICENSE` file.
+  - Added ADR-009 to `docs/decisions.md`.
+  - Full Ralph Loop verification: 52 / 52 Vitest tests pass across 10 test suites; strict `tsc --noEmit` exits with code 0; `vite build` exits with code 0.
+  - Zero exposed debug tokens or private keys in Git working tree.
+
+### Phase 3 Acceptance Sign-off
+```markdown
+Phase: Phase 3 (Data Model & Offline Persistence)
+Reviewer: User & Independent Auditor Sign-off Required
+Status: COMPLETED (52/52 Tests Passing; 0 Errors; Phase Gate Hold)
+Acceptance Evidence:
+- Dexie.js v4 IndexedDB database initialized with 11 versioned tables.
+- Binary Blob storage verified with SHA-256 integrity checks.
+- Atomic revisions and idempotent legacy migration verified.
+- 52 Vitest tests passing across 10 test suites (scientificMath, deterministicRules, entitySchemas, functionalFlows, aiGatewaySecurity, privacyGateway, measureTable, reports, navigation, persistenceIndexedDb).
+- Strict TypeScript check (`tsc --noEmit`) passes with 0 errors.
+- Production build (`tsc && vite build`) passes in 4.88s.
+- Zero secrets or debug tokens committed.
+Next Phase: Phase 4 (Protocol Intelligence & Run Workflow) — HARD GATE: STOPPED AWAITING INDEPENDENT AUDIT
 ```

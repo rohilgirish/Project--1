@@ -189,3 +189,40 @@ This document records the foundational architectural and design decisions for La
 - **Consequences**:
   - Prevents overclaiming and maintains rigorous scientific honesty.
   - Directs engineering focus to genuine, verified features.
+
+---
+
+## ADR-009: Phase 3 Dexie Database Schema, Binary Evidence & Persistence Architecture
+
+- **Date**: 2026-11-30
+- **Status**: Accepted (Phase 3 Core Implementation)
+- **Context**: Phase 3 mandates replacing the transient `localStorage` prototype layer with a production-grade relational IndexedDB persistence architecture backed by Dexie.js (`^4.4.7`). The architecture must support versioned schemas across 11 indexed tables, binary Blob storage for evidence files, immutable append-only run revision tracking, idempotent migration from legacy storage keys, and strict AI gateway inference mode partitioning.
+- **Decision**:
+  1. **Dexie 11-Table Relational Schema**:
+     - `protocols`: `id, title, activeVersionId, createdAt, updatedAt`
+     - `protocolVersions`: `id, protocolId, version, sourceHash, approvedAt, createdAt`
+     - `runs`: `id, protocolVersionId, title, status, createdAt, updatedAt, revisionNumber`
+     - `runRevisions`: `id, runId, revisionNumber, createdAt, contentHash`
+     - `measurements`: `id, runId, stepId, trialNumber, recordedAt`
+     - `evidence`: `id, runId, stepId, filename, mimeType, contentHash, createdAt` (storing binary `Blob` objects)
+     - `findings`: `id, runId, requirementId, severity, status, createdAt`
+     - `reviewEvents`: `id, findingId, runId, previousStatus, newStatus, createdAt`
+     - `inferenceEvents`: `id, runId, operation, requestedMode, actualSource, success, createdAt`
+     - `reports`: `id, runId, runRevisionId, generatedAt, contentHash`
+     - `settings`: `id, schemaVersion`
+  2. **Binary Blob Evidence Storage**:
+     - Evidence files (oscilloscope traces, multimeter photos, sensor readings) are persisted natively as binary `Blob` objects in IndexedDB rather than base64 strings, eliminating memory bloat.
+     - SHA-256 cryptographic checksums are computed over binary buffers upon upload for integrity verification.
+  3. **Immutable Run Revision Tracking**:
+     - Every modification committed to an experiment run generates an immutable, incrementing snapshot record in `runRevisions` (`REV-<runId>-<revNum>`) with a deterministic content hash over canonical state.
+  4. **Idempotent Legacy Migration**:
+     - Pre-existing workspace states stored under `labtrace.workspace.v1` in `localStorage` are automatically detected and migrated into IndexedDB. Data URLs are transformed into binary Blobs and indexed into relational tables. Subsequent initializations detect `schemaVersion: 1` and bypass redundant writes.
+  5. **AI Gateway Hybrid Inference Mode Isolation**:
+     - Model instances are instantiated with explicit `InferenceMode` (`ONLY_ON_DEVICE`, `PREFER_ON_DEVICE`, `ONLY_IN_CLOUD`) and cached strictly by `${ai.app.name}:${mode}:${modelName}`.
+     - Raw bench observations (`private_raw_data`) are barred from cloud-capable modes.
+     - Cryptographic consent binding is verified via SHA-256 hash over `${payloadType}:${promptText}:${modelName}`. If Web Crypto is unavailable, the gateway fails closed. Missing SDK attribution metadata strictly defaults to `'unknown'`.
+- **Consequences**:
+  - Full offline laboratory operability with high-performance IndexedDB storage.
+  - Zero risk of cloud transmission for private raw bench observations.
+  - Cryptographic auditability of protocol definitions and experiment revisions.
+

@@ -1,24 +1,57 @@
 import { PromptApiAvailability } from '../../domain/models/types';
 import { FirebaseSystemState } from '../firebase/firebaseClient';
-import { getGenerativeModel, GenerativeModel } from 'firebase/ai';
+import { getGenerativeModel, GenerativeModel, InferenceMode } from 'firebase/ai';
 import { z } from 'zod';
 
-// Cache of initialized GenerativeModel instances to avoid redundant re-instantiation
+export { InferenceMode };
+
+/**
+ * Authoritative classification for prompt payloads to enforce privacy boundaries.
+ * - private_raw_data: Raw bench measurements. Strictly barred from cloud-capable modes.
+ * - public_protocol: Published, non-sensitive protocol definitions.
+ * - synthetic_demo: Synthetic or simulated benchmark payloads.
+ * - approved_sanitized_summary: Aggregated, de-identified summaries explicitly approved by user.
+ */
+export type PayloadClassification =
+  | 'private_raw_data'
+  | 'public_protocol'
+  | 'synthetic_demo'
+  | 'approved_sanitized_summary';
+
+// Cache of initialized GenerativeModel instances keyed by `${ai.app.name}:${mode}:${modelName}`
 const modelInstanceCache = new Map<string, GenerativeModel>();
 
 /**
- * Retrieves or caches a GenerativeModel instance for the specified model identifier.
+ * Clears the model instance cache (primarily used in testing).
+ */
+export function clearModelInstanceCache(): void {
+  modelInstanceCache.clear();
+}
+
+/**
+ * Retrieves or caches a GenerativeModel instance for the specified AI instance, model identifier, and inference mode.
  */
 export function getOrCreateModelInstance(
   ai: NonNullable<FirebaseSystemState['ai']>,
-  modelName: string
+  modelName: string,
+  mode: InferenceMode
 ): GenerativeModel {
-  const cacheKey = `${modelName}`;
+  const appName = ai.app?.name || 'default';
+  const cacheKey = `${appName}:${mode}:${modelName}`;
   const existing = modelInstanceCache.get(cacheKey);
   if (existing) {
     return existing;
   }
-  const created = getGenerativeModel(ai, { model: modelName });
+
+  const options: any = { mode };
+  if (mode === InferenceMode.ONLY_IN_CLOUD || mode === InferenceMode.PREFER_ON_DEVICE) {
+    options.inCloudParams = { model: modelName };
+  }
+  if (mode === InferenceMode.ONLY_ON_DEVICE || mode === InferenceMode.PREFER_ON_DEVICE) {
+    options.onDeviceParams = {};
+  }
+
+  const created = getGenerativeModel(ai, options);
   modelInstanceCache.set(cacheKey, created);
   return created;
 }
@@ -97,14 +130,20 @@ export async function checkPromptApiAvailability(): Promise<{
 }
 
 /**
- * Computes a cryptographic SHA-256 hash of a payload for consent binding.
+ * Computes a cryptographic SHA-256 hash of a payload bound to its classification type and model.
+ * Fails closed by throwing an error if the Web Crypto API is unavailable.
  */
-export async function computePayloadHash(payload: string): Promise<string> {
+export async function computePayloadHash(
+  prompt: string,
+  payloadType: PayloadClassification = 'approved_sanitized_summary',
+  modelName: string = 'gemini-2.5-flash'
+): Promise<string> {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
-    return 'SUBTLE_CRYPTO_UNAVAILABLE';
+    throw new Error('Web Crypto API unavailable: Cannot compute cryptographic payload consent hash.');
   }
+  const payloadString = `${payloadType}:${prompt}:${modelName}`;
   const encoder = new TextEncoder();
-  const data = encoder.encode(payload);
+  const data = encoder.encode(payloadString);
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -122,21 +161,37 @@ export interface InferenceResult {
 /**
  * Executes inference while strictly enforcing privacy rules:
  * - ONLY_ON_DEVICE: Fails closed locally if model is unavailable. 0 network calls.
- * - PREFER_ON_DEVICE: Attempts local first. Cannot transmit unapproved raw records to cloud.
- *   Fallback to cloud strictly requires explicit user consent hash.
- * - ONLY_IN_CLOUD: Requires exact matching cryptographic payload consent hash.
+ *   Never instantiates or invokes a cloud-configured model.
+ * - PREFER_ON_DEVICE: Attempts local first. Private raw data is strictly barred from cloud-capable modes.
+ *   Fallback to cloud strictly requires explicit user consent hash over sanitized summary.
+ * - ONLY_IN_CLOUD: Private raw data is strictly barred. Requires exact matching cryptographic payload consent hash.
  * 
- * Source attribution is strictly obtained from SDK metadata; missing metadata is reported as "unknown".
+ * Source attribution is strictly obtained from SDK metadata; missing or unrecognized metadata is reported as "unknown".
  */
 export async function executeInference(
   firebase: FirebaseSystemState,
   prompt: string,
   mode: 'ONLY_ON_DEVICE' | 'PREFER_ON_DEVICE' | 'ONLY_IN_CLOUD',
-  consentPayloadHash?: string
+  consentPayloadHash?: string,
+  payloadType: PayloadClassification = 'private_raw_data',
+  overrideModelName?: string
 ): Promise<InferenceResult> {
   const t0 = performance.now();
+  const modelName = overrideModelName || firebase.config.cloudModel || 'gemini-2.5-flash';
 
-  // 1. Strict Fail-Closed Privacy Enforcement
+  // 1. Strict Fail-Closed Rule: Private raw bench data is strictly barred from cloud-capable modes
+  if (payloadType === 'private_raw_data' && (mode === 'PREFER_ON_DEVICE' || mode === 'ONLY_IN_CLOUD')) {
+    return {
+      text: '',
+      sanitizedText: '',
+      source: 'none',
+      durationMs: Math.round(performance.now() - t0),
+      success: false,
+      error: 'Privacy violation: Raw benchmark data (private_raw_data) is barred from cloud-capable inference modes (PREFER_ON_DEVICE, ONLY_IN_CLOUD). Must use ONLY_ON_DEVICE.',
+    };
+  }
+
+  // 2. Strict Fail-Closed Rule for ONLY_ON_DEVICE
   if (mode === 'ONLY_ON_DEVICE') {
     const ready = await checkPromptApiAvailability();
     if (ready.availability !== 'available') {
@@ -149,38 +204,103 @@ export async function executeInference(
         error: `Local LanguageModel is "${ready.availability}". Private raw bench data strictly fails closed to prevent network transmission.`,
       };
     }
+
+    // In a supported browser with LanguageModel available, attempt local Prompt API execution
+    try {
+      if (typeof (window as any).LanguageModel?.create === 'function') {
+        const session = await (window as any).LanguageModel.create();
+        const text = await session.prompt(prompt);
+        session.destroy?.();
+        return {
+          text,
+          sanitizedText: sanitizeAiText(text),
+          source: 'on_device',
+          durationMs: Math.round(performance.now() - t0),
+          success: true,
+        };
+      }
+    } catch (localErr: any) {
+      return {
+        text: '',
+        sanitizedText: '',
+        source: 'none',
+        durationMs: Math.round(performance.now() - t0),
+        success: false,
+        error: `Local LanguageModel execution failed: ${localErr?.message || localErr}`,
+      };
+    }
+
+    return {
+      text: '',
+      sanitizedText: '',
+      source: 'none',
+      durationMs: Math.round(performance.now() - t0),
+      success: false,
+      error: 'Prompt API detected as available but session creation is not supported.',
+    };
   }
 
-  // 2. Safe Fallback Protection for PREFER_ON_DEVICE
+  // 3. Fallback Protection for PREFER_ON_DEVICE
   if (mode === 'PREFER_ON_DEVICE') {
     const ready = await checkPromptApiAvailability();
-    if (ready.availability !== 'available') {
-      // Local model is unavailable: check whether cloud fallback was authorized via explicit consent
-      if (!consentPayloadHash) {
-        return {
-          text: '',
-          sanitizedText: '',
-          source: 'none',
-          durationMs: Math.round(performance.now() - t0),
-          success: false,
-          error: 'PREFER_ON_DEVICE fallback to cloud requires explicit user consent hash to prevent transmitting unapproved raw records.',
-        };
+    if (ready.availability === 'available') {
+      try {
+        if (typeof (window as any).LanguageModel?.create === 'function') {
+          const session = await (window as any).LanguageModel.create();
+          const text = await session.prompt(prompt);
+          session.destroy?.();
+          return {
+            text,
+            sanitizedText: sanitizeAiText(text),
+            source: 'on_device',
+            durationMs: Math.round(performance.now() - t0),
+            success: true,
+          };
+        }
+      } catch {
+        // Fall through to cloud fallback check below
       }
-      const expectedHash = await computePayloadHash(prompt);
-      if (consentPayloadHash !== expectedHash) {
-        return {
-          text: '',
-          sanitizedText: '',
-          source: 'none',
-          durationMs: Math.round(performance.now() - t0),
-          success: false,
-          error: `Fallback consent mismatch: Approved hash does not match payload (${consentPayloadHash} != ${expectedHash}).`,
-        };
-      }
+    }
+
+    // Local model is unavailable: check whether cloud fallback was authorized via explicit consent
+    if (!consentPayloadHash) {
+      return {
+        text: '',
+        sanitizedText: '',
+        source: 'none',
+        durationMs: Math.round(performance.now() - t0),
+        success: false,
+        error: 'PREFER_ON_DEVICE fallback to cloud requires explicit user consent hash to prevent transmitting unapproved raw records.',
+      };
+    }
+
+    let expectedHash: string;
+    try {
+      expectedHash = await computePayloadHash(prompt, payloadType, modelName);
+    } catch (cryptoErr: any) {
+      return {
+        text: '',
+        sanitizedText: '',
+        source: 'none',
+        durationMs: Math.round(performance.now() - t0),
+        success: false,
+        error: cryptoErr?.message || 'Crypto failure',
+      };
+    }
+
+    if (consentPayloadHash !== expectedHash) {
+      return {
+        text: '',
+        sanitizedText: '',
+        source: 'none',
+        durationMs: Math.round(performance.now() - t0),
+        success: false,
+        error: `Fallback consent mismatch: Approved hash does not match payload (${consentPayloadHash} != ${expectedHash}).`,
+      };
     }
   }
 
-  // 3. Cryptographic Payload-Bound Cloud Consent
+  // 4. Cryptographic Payload-Bound Cloud Consent for ONLY_IN_CLOUD
   if (mode === 'ONLY_IN_CLOUD') {
     if (!consentPayloadHash) {
       return {
@@ -193,7 +313,20 @@ export async function executeInference(
       };
     }
 
-    const expectedHash = await computePayloadHash(prompt);
+    let expectedHash: string;
+    try {
+      expectedHash = await computePayloadHash(prompt, payloadType, modelName);
+    } catch (cryptoErr: any) {
+      return {
+        text: '',
+        sanitizedText: '',
+        source: 'none',
+        durationMs: Math.round(performance.now() - t0),
+        success: false,
+        error: cryptoErr?.message || 'Crypto failure',
+      };
+    }
+
     if (consentPayloadHash !== expectedHash) {
       return {
         text: '',
@@ -206,11 +339,14 @@ export async function executeInference(
     }
   }
 
-  // 4. Cloud Execution via Firebase AI Logic
+  // 5. Cloud Execution via Firebase AI Logic
   if (firebase.status === 'INITIALIZED' && firebase.ai) {
     try {
-      const modelName = firebase.config.cloudModel || 'gemini-2.5-flash';
-      const model = getOrCreateModelInstance(firebase.ai, modelName);
+      const sdkMode =
+        mode === 'PREFER_ON_DEVICE'
+          ? InferenceMode.PREFER_ON_DEVICE
+          : InferenceMode.ONLY_IN_CLOUD;
+      const model = getOrCreateModelInstance(firebase.ai, modelName, sdkMode);
 
       const res = await model.generateContent(prompt);
       const text = res.response.text();
@@ -218,9 +354,7 @@ export async function executeInference(
       const actualSource: 'in_cloud' | 'on_device' | 'unknown' =
         sdkSource === 'in_cloud' || sdkSource === 'on_device'
           ? sdkSource
-          : sdkSource
-          ? 'unknown'
-          : 'in_cloud';
+          : 'unknown';
 
       return {
         text,
