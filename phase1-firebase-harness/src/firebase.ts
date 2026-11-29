@@ -2,7 +2,6 @@ import { initializeApp, type FirebaseApp, getApps } from 'firebase/app';
 import {
   initializeAppCheck,
   ReCaptchaEnterpriseProvider,
-  CustomProvider,
   type AppCheck,
 } from 'firebase/app-check';
 import {
@@ -26,21 +25,28 @@ export interface FirebaseClientConfig {
   appId: string;
   appCheckDebugToken?: string;
   reCaptchaEnterpriseSiteKey?: string;
+  cloudModelId?: string;
 }
 
 export interface InitializedFirebaseSystem {
-  app: FirebaseApp;
-  ai: AI;
+  app: FirebaseApp | null;
+  ai: AI | null;
   appCheck: AppCheck | null;
   config: FirebaseClientConfig;
-  status: 'INITIALIZED' | 'CONFIG_MISSING' | 'ERROR';
+  status: 'INITIALIZED' | 'CONFIG_STANDBY' | 'ERROR';
   errorMessage?: string;
+}
+
+declare global {
+  interface Window {
+    FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string;
+  }
 }
 
 let firebaseSystem: InitializedFirebaseSystem | null = null;
 
 /**
- * Reads Firebase configuration from Vite environment variables (prefixed with VITE_).
+ * Reads Firebase configuration from Vite environment variables (VITE_FIREBASE_*).
  */
 export function getFirebaseConfigFromEnv(): FirebaseClientConfig | null {
   const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
@@ -60,12 +66,14 @@ export function getFirebaseConfigFromEnv(): FirebaseClientConfig | null {
     appId,
     appCheckDebugToken: import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN || undefined,
     reCaptchaEnterpriseSiteKey: import.meta.env.VITE_FIREBASE_RECAPTCHA_KEY || undefined,
+    cloudModelId: import.meta.env.VITE_FIREBASE_CLOUD_MODEL || 'gemini-2.5-flash',
   };
 }
 
 /**
- * Initializes the Firebase Web App, App Check with debug token for localhost development,
- * and the Firebase AI Logic service with GoogleAIBackend.
+ * Official App Check Debug Provider Workflow:
+ * In development mode, set self.FIREBASE_APPCHECK_DEBUG_TOKEN before initializing App Check.
+ * In production mode, debug tokens are strictly disabled.
  */
 export function initFirebaseSystem(
   overrideConfig?: FirebaseClientConfig
@@ -78,33 +86,36 @@ export function initFirebaseSystem(
 
   if (!config) {
     firebaseSystem = {
-      app: null as any,
-      ai: null as any,
+      app: null,
+      ai: null,
       appCheck: null,
       config: {
         apiKey: '',
         projectId: '',
         appId: '',
       },
-      status: 'CONFIG_MISSING',
+      status: 'CONFIG_STANDBY',
       errorMessage:
-        'Missing Firebase credentials. Please configure VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID, and VITE_FIREBASE_APP_ID in .env.local.',
+        'Firebase client credentials not found in .env.local. Harness is standing by awaiting configuration.',
     };
     return firebaseSystem;
   }
 
   try {
-    // 1. App Check Debug Token configuration for localhost / development
+    // 1. Configure Official App Check Debug Token in Development BEFORE App Check init
     if (import.meta.env.DEV) {
       const debugToken = config.appCheckDebugToken || true;
       (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
       console.info(
-        '[Firebase App Check] Development debug token provider enabled:',
-        typeof debugToken === 'string' ? '[Configured]' : '[Auto-generate]'
+        '[App Check Debug Provider] Development debug token configured:',
+        typeof debugToken === 'string' ? '[Configured Token]' : '[Auto-generate]'
       );
+    } else {
+      // In production, ensure debug token is strictly absent
+      delete (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN;
     }
 
-    // 2. Initialize Firebase App
+    // 2. Initialize Firebase Web App
     const existingApps = getApps();
     const app =
       existingApps.length > 0
@@ -118,33 +129,18 @@ export function initFirebaseSystem(
             appId: config.appId,
           });
 
-    // 3. Initialize Firebase App Check
+    // 3. Initialize App Check with standard ReCaptchaEnterpriseProvider
     let appCheck: AppCheck | null = null;
     try {
-      if (config.reCaptchaEnterpriseSiteKey) {
+      const siteKey = config.reCaptchaEnterpriseSiteKey || (import.meta.env.DEV ? 'debug-site-key' : '');
+      if (siteKey) {
         appCheck = initializeAppCheck(app, {
-          provider: new ReCaptchaEnterpriseProvider(config.reCaptchaEnterpriseSiteKey),
-          isTokenAutoRefreshEnabled: true,
-        });
-      } else if (import.meta.env.DEV) {
-        appCheck = initializeAppCheck(app, {
-          provider: new CustomProvider({
-            getToken: async () => {
-              const token =
-                typeof (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN === 'string'
-                  ? (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN
-                  : 'dev-local-debug-token';
-              return {
-                token,
-                expireTimeMillis: Date.now() + 3600 * 1000,
-              };
-            },
-          }),
+          provider: new ReCaptchaEnterpriseProvider(siteKey),
           isTokenAutoRefreshEnabled: true,
         });
       }
     } catch (acErr: any) {
-      console.warn('[Firebase App Check] Initialization note:', acErr?.message || acErr);
+      console.warn('[App Check] Initialization note:', acErr?.message || acErr);
     }
 
     // 4. Initialize Firebase AI Logic with Google AI Backend
@@ -163,8 +159,8 @@ export function initFirebaseSystem(
     return firebaseSystem;
   } catch (err: any) {
     firebaseSystem = {
-      app: null as any,
-      ai: null as any,
+      app: null,
+      ai: null,
       appCheck: null,
       config: config || ({} as any),
       status: 'ERROR',
@@ -175,7 +171,7 @@ export function initFirebaseSystem(
 }
 
 /**
- * Returns a configured GenerativeModel from Firebase AI Logic for the specified inference mode.
+ * Returns a GenerativeModel for the requested inference mode and configured model ID.
  */
 export function getModelForMode(
   system: InitializedFirebaseSystem,
@@ -190,8 +186,10 @@ export function getModelForMode(
     );
   }
 
+  const modelName = options?.model || system.config.cloudModelId || 'gemini-2.5-flash';
+
   return getFirebaseGenerativeModel(system.ai, {
     mode,
-    model: options?.model || 'gemini-2.5-flash',
+    model: modelName,
   });
 }

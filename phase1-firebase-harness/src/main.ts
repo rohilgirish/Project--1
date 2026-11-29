@@ -36,7 +36,7 @@ function renderState() {
   if (harness.system.status === 'INITIALIZED') {
     systemStatusBadge.className = 'status-pill pass';
     systemStatusBadge.textContent = `Firebase: Initialized (${harness.system.config.projectId})`;
-  } else if (harness.system.status === 'CONFIG_MISSING') {
+  } else if (harness.system.status === 'CONFIG_STANDBY') {
     systemStatusBadge.className = 'status-pill warning';
     systemStatusBadge.textContent = 'Firebase: Config Standby (.env.local)';
   } else {
@@ -63,6 +63,10 @@ function renderState() {
     const badgeClass =
       test.status === 'PASS'
         ? 'badge-pass'
+        : test.status === 'PROVISIONAL_PASS'
+        ? 'badge-provisional'
+        : test.status === 'PARTIAL'
+        ? 'badge-partial'
         : test.status === 'BLOCKED'
         ? 'badge-blocked'
         : test.status === 'RUNNING'
@@ -153,8 +157,12 @@ document.getElementById('btn-run-t05-t06')?.addEventListener('click', async () =
 });
 
 document.getElementById('btn-run-t07')?.addEventListener('click', async () => {
-  rawOutput.textContent = 'Executing T07: ONLY_IN_CLOUD report narrative...';
-  const res = await harness.runT07('Run LT-001 (Ohm Law, nominal 220 ohm): 2 valid pairs, delta -0.22 ohm');
+  const summary = 'Run LT-001 (Ohm Law, nominal 220 ohm): 2 valid pairs, delta -0.22 ohm';
+  rawOutput.textContent = 'Computing SHA-256 payload hash and binding explicit user consent for T07...';
+  const payloadHash = await harness.computePayloadHash(summary);
+  harness.approvedConsentPayloadHash = payloadHash;
+  rawOutput.textContent = `User consent bound to payload hash: ${payloadHash}\nExecuting T07: ONLY_IN_CLOUD report narrative...`;
+  const res = await harness.runT07(summary, payloadHash);
   rawOutput.textContent = `T07 Output:\n${res.output || res.evidence || res.error}`;
 });
 

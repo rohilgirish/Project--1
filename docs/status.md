@@ -2,7 +2,7 @@
 
 **Current Date**: 2026-11-29  
 **Submission Deadline**: December 1, 2026, 03:30 IST (Target Submission: 02:00 IST)  
-**Current Phase**: **PHASE 1 COMPLETED (HARNESS BUILT & VERIFIED) — AWAITING USER APPROVAL FOR PHASE 2**  
+**Current Phase**: **PHASE 1B REMEDIATED & VERIFIED — AWAITING USER INPUT TO UNBLOCK FINAL RUNTIME INFERENCE**  
 
 ---
 
@@ -10,9 +10,9 @@
 
 | Phase | Description | Status | Gate Condition |
 | :--- | :--- | :--- | :--- |
-| **Phase 0** | **Inspect & Establish Baseline** | **COMPLETED** | DOCX audited, hardware verified, baseline archived, blockers registered. Approved by user. |
-| **Phase 1** | **Prove Real Firebase Hybrid Inference** | **COMPLETED** | Standalone harness running at `http://localhost:5173/`. T01, T06, T08 (fallback), T10 (fail-closed), T11, T12 verified. Remaining tests blocked on live credentials & flags. |
-| **Phase 2** | **Repository & Frontend Migration** | **AWAITING APPROVAL / BLOCKED** | Requires user approval and `LabTrace_Frontend_Source.zip` upload. Modular React 19 + TypeScript + Vite scaffolding ready. |
+| **Phase 0** | **Inspect & Establish Baseline** | **COMPLETED** | DOCX audited, hardware verified, baseline archived, blockers registered. Conditionally approved. |
+| **Phase 1B** | **Prove Real Firebase Hybrid Inference (Remediation)** | **REMEDIATED / IN PROGRESS** | Test assessments revised: T10 PROVISIONAL PASS (0 network calls verified); T01, T06, T08, T11, T12 PARTIAL; T02, T03, T04, T05, T07, T09 BLOCKED pending user credentials & flags. |
+| **Phase 2** | **Repository & Frontend Migration** | **LOCKED (Not Authorized)** | Cannot start until Phase 1B is fully accepted and `LabTrace_Frontend_Source.zip` is supplied. |
 | **Phase 3** | **Data Model & Offline Persistence** | **QUEUED** | Zod schemas, Dexie.js / IndexedDB, UUIDs, versioned snapshots. |
 | **Phase 4** | **Protocol Intelligence & Run Workflow** | **QUEUED** | Structured requirement extraction, protocol versioning, draft editor. |
 | **Phase 5** | **Evidence & Verification Engine** | **QUEUED** | Multimodal local fact extraction + deterministic Ohm's law validation engine. |

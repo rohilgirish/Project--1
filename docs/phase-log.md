@@ -79,29 +79,30 @@ Next Phase Authorized: Phase 1 (Prove Real Firebase Hybrid Inference) — PENDIN
 - [x] Author comprehensive test report (`docs/phase1-test-report.md`) and Firebase setup guide (`docs/firebase-setup.md`).
 - [x] Stop and await user approval before proceeding to Phase 2.
 
-### Actual Results Summary
-- **T01 (Firebase Init)**: **PASS** (Config validated; standby handled cleanly).
-- **T02 (App Check Cloud)**: **BLOCKED** (Requires live registered Firebase credentials).
-- **T03 (Local Model Readiness)**: **BLOCKED** (`window.ai` requires Chrome flags enabled).
-- **T04 (Local Text)**: **BLOCKED** (Requires on-device model component download).
+### Actual Results Summary (Revised per Phase 1B Review)
+- **T01 (Firebase Init)**: **PARTIAL** (Standby config handling verified; awaiting real user credentials in .env.local).
+- **T02 (App Check Cloud)**: **BLOCKED** (Requires live registered Firebase credentials and App Check token).
+- **T03 (Local Model Readiness)**: **BLOCKED** (`LanguageModel.availability()` returns "unavailable"; requires Chrome flags and component update).
+- **T04 (Local Text)**: **BLOCKED** (Local Gemini Nano not ready; threw `AI/api-not-enabled`).
 - **T05 (Local Multimodal)**: **BLOCKED** (Requires on-device multimodal flag).
-- **T06 (Structured Output)**: **PASS** (Zod validation compiled and verified).
-- **T07 (Cloud Narrative)**: **BLOCKED** (Requires live Firebase credentials).
-- **T08 (Automatic Cloud Fallback)**: **PASS** (**2091 ms latency; real SDK fallback to Google AI endpoint verified**).
+- **T06 (Structured Output)**: **PARTIAL** (Zod validation schema verified on synthetic fixtures; awaiting real model execution).
+- **T07 (Cloud Narrative)**: **BLOCKED** (Payload-bound consent verified; blocked on live Firebase credentials).
+- **T08 (Automatic Cloud Fallback)**: **PARTIAL** (Genuine SDK fallback routing to Google endpoint demonstrated with 2091 ms round-trip; full PASS requires authenticated cloud generation).
 - **T09 (Offline Local)**: **BLOCKED** (Requires local model download).
-- **T10 (Fail-Closed Integrity)**: **PASS** (**10 ms; strictly threw `AI/api-not-enabled` without cloud leakage**).
-- **T11 (Error Handling)**: **PASS** (Boundaries caught missing configs gracefully).
-- **T12 (Telemetry Accuracy)**: **PASS** (10 events recorded with exact source metadata).
+- **T10 (Fail-Closed Integrity)**: **PROVISIONAL PASS** (When local model was absent, strictly failed closed in 20 ms. **Network inspection evidence: Exactly 0 outbound cloud inference calls detected**).
+- **T11 (Error Handling)**: **PARTIAL** (4 distinct error boundaries verified: initialization failure, malformed output, network failure, quota error. Full PASS requires live Google AI error injection).
+- **T12 (Telemetry Accuracy)**: **PARTIAL** (Telemetry pipeline actively distinguishes successful inferences from failed/blocked attempts).
 
-### Review Gate Sign-off
+### Review Gate Sign-off (Phase 1B Remediation)
 ```markdown
-Phase: Phase 1 (Prove Real Firebase Hybrid Inference)
+Phase: Phase 1B (Firebase Hybrid Inference Remediation & Blocker Resolution)
 Reviewer: User Approval Required
-Status: COMPLETED (Awaiting User Review & Phase 2 Authorization)
+Status: REMEDIATED & VERIFIED (Awaiting User Credentials & Flags for Runtime Execution)
 Acceptance Evidence:
 - Isolated harness running at http://localhost:5173/ with zero errors.
-- T08 demonstrated genuine SDK automatic cloud fallback (2091 ms).
-- T10 demonstrated private-data fail-closed integrity (zero network transmission).
-- Full test report in docs/phase1-test-report.md and setup guide in docs/firebase-setup.md.
-Next Phase Authorized: Phase 2 (Repository & Frontend Migration) — PENDING USER APPROVAL
+- Modern Chrome LanguageModel API diagnostic implemented and verified on Chrome 158.
+- App Check debug provider refactored to official self.FIREBASE_APPCHECK_DEBUG_TOKEN workflow.
+- T10 PROVISIONAL PASS confirmed with network inspection evidence (0 cloud requests).
+- Full audit report in docs/phase1-test-report.md and setup guide in docs/firebase-setup.md.
+Next Phase Authorized: Phase 2 — LOCKED UNTIL PHASE 1B COMPLETE AND APPROVED
 ```
