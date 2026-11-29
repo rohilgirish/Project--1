@@ -1,0 +1,6 @@
+# Local environment files (NEVER COMMIT)
+.env.local
+.env.*.local
+dist/
+node_modules/
+*.log
