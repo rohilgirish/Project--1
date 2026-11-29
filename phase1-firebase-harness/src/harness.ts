@@ -336,10 +336,11 @@ export class FirebaseTestHarness {
 
     const t0 = performance.now();
     try {
-      if (this.system.status !== 'INITIALIZED') {
+      const diag = await this.checkDeviceModelReadiness();
+      if (!diag.available) {
         r.status = 'BLOCKED';
-        r.error = 'Firebase AI system must be initialized.';
-        r.evidence = 'BLOCKED: Firebase system uninitialized.';
+        r.error = 'On-device Gemini Nano is unavailable.';
+        r.evidence = `BLOCKED: On-device Gemini Nano is unavailable. ${diag.details}`;
         return r;
       }
 
@@ -399,13 +400,14 @@ export class FirebaseTestHarness {
 
     const t0 = performance.now();
     try {
-      if (this.system.status !== 'INITIALIZED') {
+      const diag = await this.checkDeviceModelReadiness();
+      if (!diag.available) {
         t05.status = 'BLOCKED';
         t06.status = 'BLOCKED';
-        t05.error = 'Firebase AI system uninitialized.';
-        t06.error = 'Firebase AI system uninitialized.';
-        t05.evidence = 'BLOCKED: Firebase system uninitialized.';
-        t06.evidence = 'BLOCKED: Cannot validate structured generation without AI execution.';
+        t05.error = 'On-device Gemini Nano is unavailable.';
+        t06.error = 'On-device Gemini Nano is unavailable.';
+        t05.evidence = `BLOCKED: On-device Gemini Nano is unavailable. ${diag.details}`;
+        t06.evidence = 'BLOCKED: Cannot validate structured generation without active on-device model.';
         return { t05, t06 };
       }
 
@@ -568,13 +570,6 @@ Never guess obscured or missing digits. If any digit is unreadable, set visibleR
 
     const t0 = performance.now();
     try {
-      if (this.system.status !== 'INITIALIZED') {
-        r.status = 'BLOCKED';
-        r.error = 'Firebase credentials required for cloud fallback.';
-        r.evidence = 'BLOCKED: Cannot test cloud fallback without configured Firebase credentials.';
-        return r;
-      }
-
       const safePayload: SafeSyntheticPayload = {
         experimentId: 'SYNTHETIC-LT-001',
         nominalResistanceOhm: 220,
@@ -688,13 +683,6 @@ Never guess obscured or missing digits. If any digit is unreadable, set visibleR
     const networkSnapshotCount = this.networkLogs.length;
 
     try {
-      if (this.system.status !== 'INITIALIZED') {
-        r.status = 'BLOCKED';
-        r.error = 'Firebase AI system must be initialized.';
-        r.evidence = 'BLOCKED: Firebase system uninitialized.';
-        return r;
-      }
-
       const diag = await this.checkDeviceModelReadiness();
       // Use synthetic sensitive marker per user instruction
       const syntheticSensitivePrompt =

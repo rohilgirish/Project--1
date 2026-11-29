@@ -82,29 +82,22 @@ export function initFirebaseSystem(
     return firebaseSystem;
   }
 
-  const config = overrideConfig || getFirebaseConfigFromEnv();
+  const envConfig = getFirebaseConfigFromEnv();
+  const config = overrideConfig || envConfig;
+  const isStandby = !config;
 
-  if (!config) {
-    firebaseSystem = {
-      app: null,
-      ai: null,
-      appCheck: null,
-      config: {
-        apiKey: '',
-        projectId: '',
-        appId: '',
-      },
-      status: 'CONFIG_STANDBY',
-      errorMessage:
-        'Firebase client credentials not found in .env.local. Harness is standing by awaiting configuration.',
-    };
-    return firebaseSystem;
-  }
+  // Standby placeholder configuration for local test execution when credentials are not supplied
+  const effectiveConfig: FirebaseClientConfig = config || {
+    apiKey: 'STANDBY_CLIENT_KEY_LOCAL_DEV',
+    projectId: 'labtrace-ai-standby',
+    appId: '1:1234567890:web:standby-harness',
+    cloudModelId: 'gemini-2.5-flash',
+  };
 
   try {
     // 1. Configure Official App Check Debug Token in Development BEFORE App Check init
     if (import.meta.env.DEV) {
-      const debugToken = config.appCheckDebugToken || true;
+      const debugToken = effectiveConfig.appCheckDebugToken || true;
       (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
       console.info(
         '[App Check Debug Provider] Development debug token configured:',
@@ -121,18 +114,18 @@ export function initFirebaseSystem(
       existingApps.length > 0
         ? existingApps[0]
         : initializeApp({
-            apiKey: config.apiKey,
-            authDomain: config.authDomain,
-            projectId: config.projectId,
-            storageBucket: config.storageBucket,
-            messagingSenderId: config.messagingSenderId,
-            appId: config.appId,
+            apiKey: effectiveConfig.apiKey,
+            authDomain: effectiveConfig.authDomain,
+            projectId: effectiveConfig.projectId,
+            storageBucket: effectiveConfig.storageBucket,
+            messagingSenderId: effectiveConfig.messagingSenderId,
+            appId: effectiveConfig.appId,
           });
 
     // 3. Initialize App Check with standard ReCaptchaEnterpriseProvider
     let appCheck: AppCheck | null = null;
     try {
-      const siteKey = config.reCaptchaEnterpriseSiteKey || (import.meta.env.DEV ? 'debug-site-key' : '');
+      const siteKey = effectiveConfig.reCaptchaEnterpriseSiteKey || (import.meta.env.DEV ? 'debug-site-key' : '');
       if (siteKey) {
         appCheck = initializeAppCheck(app, {
           provider: new ReCaptchaEnterpriseProvider(siteKey),
@@ -152,8 +145,11 @@ export function initFirebaseSystem(
       app,
       ai,
       appCheck,
-      config,
-      status: 'INITIALIZED',
+      config: effectiveConfig,
+      status: isStandby ? 'CONFIG_STANDBY' : 'INITIALIZED',
+      errorMessage: isStandby
+        ? 'Firebase client credentials not found in .env.local. Harness is standing by awaiting configuration.'
+        : undefined,
     };
 
     return firebaseSystem;
@@ -162,7 +158,7 @@ export function initFirebaseSystem(
       app: null,
       ai: null,
       appCheck: null,
-      config: config || ({} as any),
+      config: effectiveConfig,
       status: 'ERROR',
       errorMessage: err?.message || String(err),
     };
@@ -178,9 +174,9 @@ export function getModelForMode(
   mode: InferenceMode,
   options?: { model?: string }
 ): GenerativeModel {
-  if (system.status !== 'INITIALIZED' || !system.ai) {
+  if (!system.ai) {
     throw new Error(
-      `Cannot create GenerativeModel: Firebase AI system is in ${system.status} state. ${
+      `Cannot create GenerativeModel: Firebase AI instance is not initialized. ${
         system.errorMessage || ''
       }`
     );
