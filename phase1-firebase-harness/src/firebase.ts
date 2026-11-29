@@ -64,7 +64,9 @@ export function getFirebaseConfigFromEnv(): FirebaseClientConfig | null {
     storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`,
     messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
     appId,
-    appCheckDebugToken: import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN || undefined,
+    appCheckDebugToken: import.meta.env.DEV
+      ? (import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN || undefined)
+      : undefined,
     reCaptchaEnterpriseSiteKey:
       import.meta.env.VITE_FIREBASE_RECAPTCHA_KEY ||
       import.meta.env.VITE_FIREBASE_RECAPTCHA_SITE_KEY ||

@@ -419,7 +419,7 @@
             </p>
           </div>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <code id="active-debug-token" style="background: var(--bg); padding: 6px 12px; border-radius: 4px; font-weight: 600; font-size: 13px; border: 1px solid var(--line); user-select: all;">debug-token-guid</code>
+            <code id="active-debug-token" style="background: var(--bg); padding: 6px 12px; border-radius: 4px; font-weight: 600; font-size: 13px; border: 1px solid var(--line); user-select: all;">[Loading debug token...]</code>
             <button id="btn-copy-debug-token" class="btn" style="font-size: 12px; padding: 6px 12px;">Copy Token</button>
           </div>
         </div>
@@ -598,7 +598,7 @@
             <input id="cfg-app-id" class="config-input" placeholder="1:123456789:web:abcdef" />
 
             <label for="cfg-debug-token">VITE_FIREBASE_APPCHECK_DEBUG_TOKEN (Localhost Debug Token):</label>
-            <input id="cfg-debug-token" class="config-input" placeholder="debug-token-guid" />
+            <input id="cfg-debug-token" class="config-input" placeholder="[Loaded dynamically from .env.local]" />
 
             <label for="cfg-recaptcha-key">VITE_FIREBASE_RECAPTCHA_KEY (reCAPTCHA Enterprise Site Key):</label>
             <input id="cfg-recaptcha-key" class="config-input" placeholder="6L..." />
