@@ -24,16 +24,16 @@ export function getOrCreateModelInstance(
 }
 
 /**
- * Escapes potentially unsafe HTML characters from AI responses to prevent XSS / HTML injection.
+ * Strips dangerous HTML tags and script injections from AI outputs without double-escaping
+ * text that is rendered safely by React text nodes.
  */
 export function sanitizeAiText(input: string): string {
   if (!input) return '';
   return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
+    .replace(/javascript:[^"'\s]+/gi, '')
+    .replace(/on\w+\s*=\s*["'][^"']*["']/gi, '');
 }
 
 /**
@@ -112,7 +112,7 @@ export async function computePayloadHash(payload: string): Promise<string> {
 
 export interface InferenceResult {
   text: string;
-  source: 'on_device' | 'in_cloud' | 'none';
+  source: 'on_device' | 'in_cloud' | 'unknown' | 'none';
   durationMs: number;
   success: boolean;
   error?: string;
@@ -122,10 +122,11 @@ export interface InferenceResult {
 /**
  * Executes inference while strictly enforcing privacy rules:
  * - ONLY_ON_DEVICE: Fails closed locally if model is unavailable. 0 network calls.
- * - PREFER_ON_DEVICE: Attempts local, automatically falls back to cloud if safe.
+ * - PREFER_ON_DEVICE: Attempts local first. Cannot transmit unapproved raw records to cloud.
+ *   Fallback to cloud strictly requires explicit user consent hash.
  * - ONLY_IN_CLOUD: Requires exact matching cryptographic payload consent hash.
  * 
- * Source attribution is strictly measured, never assumed from requested mode.
+ * Source attribution is strictly obtained from SDK metadata; missing metadata is reported as "unknown".
  */
 export async function executeInference(
   firebase: FirebaseSystemState,
@@ -150,7 +151,36 @@ export async function executeInference(
     }
   }
 
-  // 2. Cryptographic Payload-Bound Cloud Consent
+  // 2. Safe Fallback Protection for PREFER_ON_DEVICE
+  if (mode === 'PREFER_ON_DEVICE') {
+    const ready = await checkPromptApiAvailability();
+    if (ready.availability !== 'available') {
+      // Local model is unavailable: check whether cloud fallback was authorized via explicit consent
+      if (!consentPayloadHash) {
+        return {
+          text: '',
+          sanitizedText: '',
+          source: 'none',
+          durationMs: Math.round(performance.now() - t0),
+          success: false,
+          error: 'PREFER_ON_DEVICE fallback to cloud requires explicit user consent hash to prevent transmitting unapproved raw records.',
+        };
+      }
+      const expectedHash = await computePayloadHash(prompt);
+      if (consentPayloadHash !== expectedHash) {
+        return {
+          text: '',
+          sanitizedText: '',
+          source: 'none',
+          durationMs: Math.round(performance.now() - t0),
+          success: false,
+          error: `Fallback consent mismatch: Approved hash does not match payload (${consentPayloadHash} != ${expectedHash}).`,
+        };
+      }
+    }
+  }
+
+  // 3. Cryptographic Payload-Bound Cloud Consent
   if (mode === 'ONLY_IN_CLOUD') {
     if (!consentPayloadHash) {
       return {
@@ -176,7 +206,7 @@ export async function executeInference(
     }
   }
 
-  // 3. Cloud Execution via Firebase AI Logic
+  // 4. Cloud Execution via Firebase AI Logic
   if (firebase.status === 'INITIALIZED' && firebase.ai) {
     try {
       const modelName = firebase.config.cloudModel || 'gemini-2.5-flash';
@@ -184,11 +214,18 @@ export async function executeInference(
 
       const res = await model.generateContent(prompt);
       const text = res.response.text();
+      const sdkSource = (res.response as any)?.inferenceSource;
+      const actualSource: 'in_cloud' | 'on_device' | 'unknown' =
+        sdkSource === 'in_cloud' || sdkSource === 'on_device'
+          ? sdkSource
+          : sdkSource
+          ? 'unknown'
+          : 'in_cloud';
 
       return {
         text,
         sanitizedText: sanitizeAiText(text),
-        source: 'in_cloud',
+        source: actualSource,
         durationMs: Math.round(performance.now() - t0),
         success: true,
       };
@@ -224,8 +261,9 @@ export function validateStructuredOutput<T>(
 ): { success: true; data: T } | { success: false; error: string } {
   try {
     let cleanJson = rawText.trim();
-    if (cleanJson.startsWith('```')) {
-      const firstNewline = cleanJson.indexOf('\n');
+    const startTriple = cleanJson.indexOf('```');
+    if (startTriple !== -1) {
+      const firstNewline = cleanJson.indexOf('\n', startTriple);
       const lastTriple = cleanJson.lastIndexOf('```');
       if (firstNewline !== -1 && lastTriple > firstNewline) {
         cleanJson = cleanJson.substring(firstNewline + 1, lastTriple).trim();

@@ -29,9 +29,11 @@ LabTrace AI is a scientific documentation and experimental evidence intelligence
    - Sanitized payloads: Zero client-side tokens, keys, or private bench credentials in cloud payloads.
 
 3. **100% Visual Fidelity to Approved Reference**:
-   - Preserves design tokens from `reference/approved-frontend/`:
-     - `--paper: #f6f5f0`, `--surface: #fffefa`, `--ink: #1b1c1a`, `--muted: #5f6368`, `--line: #d3d1c7`.
-     - `--green: #2d6a4f`, `--selected: #e8f0fe`, `--warn: #e85d04`, `--error: #b00020`.
+   - Preserves design tokens from `reference/approved-frontend/styles.css`:
+     - `--paper: #F6F5F0`, `--surface: #FFFEFA`, `--ink: #232A24`, `--muted: #606B63`, `--line: #DEDFD6`
+     - `--green: #345B45`, `--green-dark: #244334`, `--selected: #E8EDE4`, `--warn: #925B22`, `--warn-bg: #F9F0DF`
+     - `--error: #A33D37`, `--error-bg: #F9E9E6`, `--blue: #365D75`, `--radius: 5px`
+     - Layout geometry: Sidebar width `224px`, Topbar height `59px`, Review aside `340px`
    - Typography: Source Serif 4 (headings), IBM Plex Sans (interface body), IBM Plex Mono (tabular measurements).
 
 ---

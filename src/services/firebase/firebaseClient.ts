@@ -61,7 +61,7 @@ export function initFirebaseSystem(config: FirebaseEnvironmentConfig): FirebaseS
     });
 
     let appCheck: AppCheck | null = null;
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
       try {
         if (import.meta.env.DEV && config.appCheckDebugToken) {
           (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = config.appCheckDebugToken;

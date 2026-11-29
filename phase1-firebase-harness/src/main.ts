@@ -205,11 +205,29 @@ document.getElementById('btn-load-unreadable-sample')?.addEventListener('click',
   imagePreview.style.display = 'block';
 });
 
-// Copy Debug Token
+// Concealed Local Debug Token State (Never exposed in screenshots or reports)
+let activeDebugTokenSecret = '';
+let isTokenRevealed = false;
+
+// Concealed Reveal & Copy Controls
+const activeTokenDisplay = document.getElementById('active-debug-token');
+const toggleRevealBtn = document.getElementById('btn-toggle-reveal-token');
+
+toggleRevealBtn?.addEventListener('click', () => {
+  isTokenRevealed = !isTokenRevealed;
+  if (activeTokenDisplay) {
+    activeTokenDisplay.textContent = isTokenRevealed
+      ? activeDebugTokenSecret
+      : '••••••••-••••-••••-••••-••••••••••••';
+  }
+  if (toggleRevealBtn) {
+    toggleRevealBtn.textContent = isTokenRevealed ? 'Conceal' : 'Show';
+  }
+});
+
 document.getElementById('btn-copy-debug-token')?.addEventListener('click', () => {
-  const token = document.getElementById('active-debug-token')?.textContent?.trim();
-  if (token) {
-    navigator.clipboard.writeText(token).then(() => {
+  if (activeDebugTokenSecret) {
+    navigator.clipboard.writeText(activeDebugTokenSecret).then(() => {
       const btn = document.getElementById('btn-copy-debug-token');
       if (btn) {
         const originalText = btn.textContent;
@@ -255,9 +273,10 @@ loadDefaultSampleImage().then(() => {
     if (cfg.projectId) (document.getElementById('cfg-project-id') as HTMLInputElement).value = cfg.projectId;
     if (cfg.appId) (document.getElementById('cfg-app-id') as HTMLInputElement).value = cfg.appId;
     if (cfg.appCheckDebugToken) {
-      (document.getElementById('cfg-debug-token') as HTMLInputElement).value = cfg.appCheckDebugToken;
+      activeDebugTokenSecret = cfg.appCheckDebugToken;
+      // Concealed by default to prevent visual leakage in screenshots
       const displayElem = document.getElementById('active-debug-token');
-      if (displayElem) displayElem.textContent = cfg.appCheckDebugToken;
+      if (displayElem) displayElem.textContent = '••••••••-••••-••••-••••-••••••••••••';
     }
     if (cfg.reCaptchaEnterpriseSiteKey) {
       const recaptchaElem = document.getElementById('cfg-recaptcha-key') as HTMLInputElement;

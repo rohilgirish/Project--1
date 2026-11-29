@@ -59,18 +59,27 @@ export function calculateResistance(
 }
 
 /**
- * Calculates absolute delta and percentage error relative to a nominal resistance.
+ * Calculates absolute delta and percentage error relative to a nominal resistance,
+ * evaluated against the configured protocol tolerance.
+ *
+ * @param measuredR - Measured or computed resistance in ohms
+ * @param nominalR - Protocol nominal resistance in ohms
+ * @param tolerancePercent - Configured tolerance percentage from protocol snapshot (e.g. 5 for ±5%)
  */
 export function calculateNominalDelta(
   measuredR: number,
-  nominalR: number
+  nominalR: number,
+  tolerancePercent: number = 5
 ): { delta: number; percentError: number; withinTolerance: boolean } {
+  if (!Number.isFinite(measuredR) || !Number.isFinite(nominalR) || nominalR <= 0) {
+    return { delta: 0, percentError: 0, withinTolerance: false };
+  }
   const delta = measuredR - nominalR;
-  const percentError = nominalR !== 0 ? (Math.abs(delta) / nominalR) * 100 : 0;
+  const percentError = (Math.abs(delta) / nominalR) * 100;
   return {
     delta,
     percentError,
-    withinTolerance: percentError <= 5, // default 5% tolerance
+    withinTolerance: percentError <= tolerancePercent,
   };
 }
 
