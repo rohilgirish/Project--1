@@ -171,8 +171,12 @@ export function initFirebaseSystem(
   }
 }
 
+// Cache of initialized GenerativeModel instances
+const modelCache = new Map<string, GenerativeModel>();
+
 /**
  * Returns a GenerativeModel for the requested inference mode and configured model ID.
+ * Caches and reuses model instances.
  */
 export function getModelForMode(
   system: InitializedFirebaseSystem,
@@ -188,9 +192,16 @@ export function getModelForMode(
   }
 
   const modelName = options?.model || system.config.cloudModelId || 'gemini-2.5-flash';
+  const cacheKey = `${mode}:${modelName}`;
+  const existing = modelCache.get(cacheKey);
+  if (existing) {
+    return existing;
+  }
 
-  return getFirebaseGenerativeModel(system.ai, {
+  const model = getFirebaseGenerativeModel(system.ai, {
     mode,
     model: modelName,
   });
+  modelCache.set(cacheKey, model);
+  return model;
 }

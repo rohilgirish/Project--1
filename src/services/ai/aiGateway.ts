@@ -1,10 +1,44 @@
 import { PromptApiAvailability } from '../../domain/models/types';
 import { FirebaseSystemState } from '../firebase/firebaseClient';
-import { getGenerativeModel } from 'firebase/ai';
+import { getGenerativeModel, GenerativeModel } from 'firebase/ai';
+import { z } from 'zod';
+
+// Cache of initialized GenerativeModel instances to avoid redundant re-instantiation
+const modelInstanceCache = new Map<string, GenerativeModel>();
+
+/**
+ * Retrieves or caches a GenerativeModel instance for the specified model identifier.
+ */
+export function getOrCreateModelInstance(
+  ai: NonNullable<FirebaseSystemState['ai']>,
+  modelName: string
+): GenerativeModel {
+  const cacheKey = `${modelName}`;
+  const existing = modelInstanceCache.get(cacheKey);
+  if (existing) {
+    return existing;
+  }
+  const created = getGenerativeModel(ai, { model: modelName });
+  modelInstanceCache.set(cacheKey, created);
+  return created;
+}
+
+/**
+ * Escapes potentially unsafe HTML characters from AI responses to prevent XSS / HTML injection.
+ */
+export function sanitizeAiText(input: string): string {
+  if (!input) return '';
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
 
 /**
  * Probes the Chrome Prompt API for on-device Gemini Nano availability.
- * Follows official Prompt API documentation returning:
+ * Follows official Prompt API documentation returning the 4 authoritative states:
  * "available" | "downloadable" | "downloading" | "unavailable"
  */
 export async function checkPromptApiAvailability(): Promise<{
@@ -23,26 +57,26 @@ export async function checkPromptApiAvailability(): Promise<{
     return {
       availability: 'unavailable',
       detected: false,
-      notes: 'Prompt API not detected. Requires Chrome 139+ with developer flags enabled.',
+      notes: 'Prompt API not detected. Requires Chrome Desktop with on-device model flags enabled.',
     };
   }
 
   try {
-    let result: string = 'unavailable';
+    let rawResult: string = 'unavailable';
 
     if (hasLanguageModel && typeof (window as any).LanguageModel.availability === 'function') {
-      result = await (window as any).LanguageModel.availability();
+      rawResult = await (window as any).LanguageModel.availability();
     } else if (hasLegacyAi && typeof (window as any).ai.languageModel.availability === 'function') {
-      result = await (window as any).ai.languageModel.availability();
+      rawResult = await (window as any).ai.languageModel.availability();
     }
 
-    // Map Chrome Prompt API status to standard 4-state enum
+    // Map Chrome Prompt API status to the 4 standard authoritative states
     let normalized: PromptApiAvailability = 'unavailable';
-    if (result === 'readily' || result === 'available') {
+    if (rawResult === 'available' || rawResult === 'readily') {
       normalized = 'available';
-    } else if (result === 'after-download' || result === 'downloadable') {
+    } else if (rawResult === 'downloadable' || rawResult === 'after-download') {
       normalized = 'downloadable';
-    } else if (result === 'downloading') {
+    } else if (rawResult === 'downloading') {
       normalized = 'downloading';
     } else {
       normalized = 'unavailable';
@@ -51,7 +85,7 @@ export async function checkPromptApiAvailability(): Promise<{
     return {
       availability: normalized,
       detected: true,
-      notes: `Prompt API reported raw status: "${result}". Normalized: "${normalized}".`,
+      notes: `Prompt API reported raw status: "${rawResult}". Normalized to standard state: "${normalized}".`,
     };
   } catch (err: any) {
     return {
@@ -82,13 +116,16 @@ export interface InferenceResult {
   durationMs: number;
   success: boolean;
   error?: string;
+  sanitizedText: string;
 }
 
 /**
  * Executes inference while strictly enforcing privacy rules:
  * - ONLY_ON_DEVICE: Fails closed locally if model is unavailable. 0 network calls.
  * - PREFER_ON_DEVICE: Attempts local, automatically falls back to cloud if safe.
- * - ONLY_IN_CLOUD: Requires matching consent hash.
+ * - ONLY_IN_CLOUD: Requires exact matching cryptographic payload consent hash.
+ * 
+ * Source attribution is strictly measured, never assumed from requested mode.
  */
 export async function executeInference(
   firebase: FirebaseSystemState,
@@ -98,41 +135,59 @@ export async function executeInference(
 ): Promise<InferenceResult> {
   const t0 = performance.now();
 
+  // 1. Strict Fail-Closed Privacy Enforcement
   if (mode === 'ONLY_ON_DEVICE') {
     const ready = await checkPromptApiAvailability();
     if (ready.availability !== 'available') {
       return {
         text: '',
+        sanitizedText: '',
         source: 'none',
         durationMs: Math.round(performance.now() - t0),
         success: false,
-        error: `Local LanguageModel is "${ready.availability}". Private raw data fails closed to prevent network transmission.`,
+        error: `Local LanguageModel is "${ready.availability}". Private raw bench data strictly fails closed to prevent network transmission.`,
       };
     }
   }
 
+  // 2. Cryptographic Payload-Bound Cloud Consent
   if (mode === 'ONLY_IN_CLOUD') {
     if (!consentPayloadHash) {
       return {
         text: '',
+        sanitizedText: '',
         source: 'none',
         durationMs: Math.round(performance.now() - t0),
         success: false,
         error: 'Explicit user consent hash is required for cloud execution.',
       };
     }
+
+    const expectedHash = await computePayloadHash(prompt);
+    if (consentPayloadHash !== expectedHash) {
+      return {
+        text: '',
+        sanitizedText: '',
+        source: 'none',
+        durationMs: Math.round(performance.now() - t0),
+        success: false,
+        error: `Consent mismatch: Approved hash does not match prompt payload (${consentPayloadHash} != ${expectedHash}).`,
+      };
+    }
   }
 
-  // If Firebase is initialized, call AI Logic
+  // 3. Cloud Execution via Firebase AI Logic
   if (firebase.status === 'INITIALIZED' && firebase.ai) {
     try {
-      const model = getGenerativeModel(firebase.ai, {
-        model: firebase.config.cloudModel || 'gemini-2.5-flash',
-      });
+      const modelName = firebase.config.cloudModel || 'gemini-2.5-flash';
+      const model = getOrCreateModelInstance(firebase.ai, modelName);
+
       const res = await model.generateContent(prompt);
       const text = res.response.text();
+
       return {
         text,
+        sanitizedText: sanitizeAiText(text),
         source: 'in_cloud',
         durationMs: Math.round(performance.now() - t0),
         success: true,
@@ -140,6 +195,7 @@ export async function executeInference(
     } catch (err: any) {
       return {
         text: '',
+        sanitizedText: '',
         source: 'none',
         durationMs: Math.round(performance.now() - t0),
         success: false,
@@ -150,9 +206,45 @@ export async function executeInference(
 
   return {
     text: '',
+    sanitizedText: '',
     source: 'none',
     durationMs: Math.round(performance.now() - t0),
     success: false,
     error: 'Firebase AI Logic is not initialized with live credentials.',
   };
+}
+
+/**
+ * Validates and extracts structured JSON output using Zod schemas.
+ * Safely extracts JSON from markdown blocks and validates with safeParse.
+ */
+export function validateStructuredOutput<T>(
+  schema: z.ZodType<T>,
+  rawText: string
+): { success: true; data: T } | { success: false; error: string } {
+  try {
+    let cleanJson = rawText.trim();
+    if (cleanJson.startsWith('```')) {
+      const firstNewline = cleanJson.indexOf('\n');
+      const lastTriple = cleanJson.lastIndexOf('```');
+      if (firstNewline !== -1 && lastTriple > firstNewline) {
+        cleanJson = cleanJson.substring(firstNewline + 1, lastTriple).trim();
+      }
+    }
+
+    const parsed = JSON.parse(cleanJson);
+    const result = schema.safeParse(parsed);
+    if (result.success) {
+      return { success: true, data: result.data };
+    }
+    return {
+      success: false,
+      error: `Schema validation failed: ${result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ')}`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: `JSON parsing failed: ${err?.message || err}`,
+    };
+  }
 }

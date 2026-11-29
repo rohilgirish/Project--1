@@ -161,11 +161,19 @@ export class FirebaseTestHarness {
       const lm = (window as any).LanguageModel;
       if (typeof lm.availability === 'function') {
         try {
-          const avail = await lm.availability();
+          const rawAvail = await lm.availability();
+          const normalized =
+            rawAvail === 'available' || rawAvail === 'readily'
+              ? 'available'
+              : rawAvail === 'downloadable' || rawAvail === 'after-download'
+              ? 'downloadable'
+              : rawAvail === 'downloading'
+              ? 'downloading'
+              : 'unavailable';
           return {
-            available: avail === 'readily',
-            status: avail,
-            details: `Top-level LanguageModel.availability(): "${avail}". Availability states: "readily" (ready for immediate execution), "after-download" (requires download), "unavailable" (flags or hardware requirement missing).`,
+            available: normalized === 'available',
+            status: normalized,
+            details: `Top-level LanguageModel.availability(): "${rawAvail}" (normalized: "${normalized}"). Current standard availability states: "available" (ready for immediate execution), "downloadable" (model weights downloadable), "downloading" (download active), "unavailable" (unsupported hardware or flags disabled).`,
           };
         } catch (e: any) {
           return {
