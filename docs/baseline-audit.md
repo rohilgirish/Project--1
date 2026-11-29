@@ -29,6 +29,16 @@ LabTrace bridges this gap through a **private, offline-first, dual-engine hybrid
 4. **Privacy-Preserving Hybrid Router**: Strictly routes raw bench data to `ONLY_ON_DEVICE`. Employs `ONLY_IN_CLOUD` exclusively for approved, data-minimized cross-run comparisons and narrative synthesis, requiring explicit modal user consent bound to a cryptographic payload hash.
 5. **Human-in-the-Loop Audit Trail**: Enables students and instructors to confirm, correct, or dismiss findings with recorded rationales, generating a traceable **Reproducibility Passport** exportable as JSON and printable as a clean A4 PDF.
 
+### 1.3 Authoritative Scientific, Cryptographic & Inference Disclaimers
+Specification V2.0 mandates the following scientific and architectural boundaries:
+1. **Prompt API Availability**: `LanguageModel.availability()` returns four distinct states: `"available"`, `"downloadable"`, `"downloading"`, or `"unavailable"`. The application must accurately distinguish these states without false "model ready" claims.
+2. **Hardware Eligibility**: Hardware eligibility is not guaranteed by total RAM or reported shared GPU memory alone. Component updater policies, system background tasks, and Chrome execution flags dictate actual runtime model loading.
+3. **Storage Encryption**: IndexedDB and localStorage do not automatically provide application-level encryption. Unencrypted local records must never be described as secure storage for real confidential research records.
+4. **Audit History Integrity**: Application-level append-only audit history is not tamper-proof against local database modification or malicious clients.
+5. **Documentation Completeness vs Reproducibility**: Documentation completeness (satisfying protocol checklist items) is a measure of record coverage, **not** proof of scientific reproducibility or physical truth.
+6. **Scientific Calculation Scope**: GUM uncertainty and thermal drift analysis are optional extensions requiring appropriate instrument specifications and measurement data. Baseline validation focuses on deterministic Ohm's law ($R = 1000 \cdot V / I$).
+7. **Inference Provenance**: Successful cloud fallback does not establish successful on-device inference. T03–T06 and T09 remain BLOCKED until genuine local inference has been demonstrated.
+
 ---
 
 ## 2. Visual Design System & UI Specification Lock

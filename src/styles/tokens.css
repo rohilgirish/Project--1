@@ -1,0 +1,29 @@
+/* LabTrace AI — Permanent Design Tokens Lock (Authoritative V2.0 & Prototype Source) */
+:root {
+  /* Color Palette */
+  --paper: #f6f5f0;
+  --surface: #fffefa;
+  --ink: #232a24;
+  --muted: #606b63;
+  --line: #dedfd6;
+  --green: #345b45;
+  --green-dark: #244334;
+  --selected: #e8ede4;
+  --warn: #925b22;
+  --warn-bg: #f9f0df;
+  --error: #a33d37;
+  --error-bg: #f9e9e6;
+  --blue: #365d75;
+
+  /* Typography Stack */
+  --serif: 'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --sans: 'IBM Plex Sans', 'Aptos', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+
+  /* Geometry & Radii */
+  --radius: 5px;
+  --sidebar-width: 224px;
+  --topbar-height: 59px;
+  --aside-width: 340px;
+  --content-max-width: 1280px;
+}

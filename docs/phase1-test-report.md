@@ -95,6 +95,7 @@ The Prompt API was probed directly via JavaScript:
 typeof LanguageModel !== 'undefined' // TRUE in Chrome 158
 
 // Availability checks with documented input types
+// Specification note: LanguageModel.availability() returns one of: "available", "downloadable", "downloading", or "unavailable"
 await LanguageModel.availability() // "unavailable"
 await LanguageModel.availability({ expectedInputs: [{ type: "text" }] }) // "unavailable"
 await LanguageModel.availability({ expectedInputs: [{ type: "image" }] }) // "unavailable"
@@ -108,8 +109,9 @@ await LanguageModel.availability({ expectedInputs: [{ type: "image" }] }) // "un
    - Inspection of `AppData\Local\Google\Chrome\User Data\Local State` confirmed that `enabled_labs_experiments` is currently empty `[]`.
    - The developer flags `#prompt-api-for-gemini-nano` and `#optimization-guide-on-device-model` have not been enabled in the primary profile.
    - Component Type 68 (`OptimizationGuideOnDeviceModel`) has not completed downloading to `AppData\Local\Google\Chrome\User Data\OptimizationGuidePredictionModels`.
-3. **Hardware Eligibility**:
-   - The machine's 32 GB RAM, 22-core CPU, and 18 GB VRAM easily exceed Chrome's performance requirements. Once developer flags are enabled in a normal interactive Chrome session, Gemini Nano will transition to `"after-download"` and then `"readily"`.
+3. **Hardware Eligibility Boundaries**:
+   - Hardware eligibility is not guaranteed by total RAM or reported shared GPU memory alone. Component updater policies, system background tasks, and Chrome execution flags dictate actual runtime model loading.
+   - Successful cloud fallback (`PREFER_ON_DEVICE` routing to `in_cloud`) does not establish successful on-device inference. On-device inference tests (T03–T06, T09) remain strictly BLOCKED as an active release blocker until genuine local execution is demonstrated.
 
 ---
 
@@ -158,8 +160,9 @@ For cloud synthesis (`ONLY_IN_CLOUD`), LabTrace enforces cryptographic consent b
   - T07 (Cloud Narrative Synthesis): **PASS**
   - T08 (Automatic Cloud Fallback): **PASS**
   - T10 (Fail-Closed Privacy Integrity): **PROVISIONAL PASS**
-- **Blocked Tests Honestly Maintained**:
-  - T03, T04, T05, T06, T09 remain **BLOCKED** due to Chrome Gemini Nano availability.
+- **Active Release Blockers**:
+  - T03, T04, T05, T06, T09 remain strictly **BLOCKED** as an active release blocker until genuine on-device execution is achieved.
+  - Overall hybrid AI implementation is not marked as fully verified. Successful cloud fallback does not establish successful on-device inference.
 - **Phase 2 Authorization**:
-  - Work is strictly paused.
-  - Awaiting user approval of Phase 1C before commencing Phase 2 (React production migration).
+  - Phase 2 (Production React 19 + TypeScript + Vite migration) is **CONDITIONALLY AUTHORIZED** and in progress.
+  - Development proceeds on the production UI while keeping local inference blocked in telemetry and reporting.

@@ -1,0 +1,131 @@
+import React, { useState } from 'react';
+import { useWorkspace } from '../state/WorkspaceContext';
+import { calculateCompleteness } from '../domain/validation/deterministicRules';
+import { calculateMeanResistance } from '../domain/calculations/scientificMath';
+
+export const CompareRunsPage: React.FC = () => {
+  const { state } = useWorkspace();
+  const [runAId, setRunAId] = useState(state.runs[0]?.id || '');
+  const [runBId, setRunBId] = useState(state.runs[1]?.id || state.runs[0]?.id || '');
+
+  const runA = state.runs.find((r) => r.id === runAId);
+  const runB = state.runs.find((r) => r.id === runBId);
+
+  const compA = runA ? calculateCompleteness(runA.checks) : null;
+  const compB = runB ? calculateCompleteness(runB.checks) : null;
+
+  const meanA = runA ? calculateMeanResistance(runA.measurements) : null;
+  const meanB = runB ? calculateMeanResistance(runB.measurements) : null;
+
+  const resistanceDelta =
+    meanA?.mean !== null && meanB?.mean !== null && meanA && meanB
+      ? (meanA.mean - meanB.mean).toFixed(2)
+      : '—';
+
+  return (
+    <div>
+      <div className="page-head">
+        <div className="page-head-titles">
+          <div className="eyebrow">RESEARCH ANALYSIS</div>
+          <h1>Compare runs</h1>
+          <p>Compare documentation, not the empirical validity of experimental conclusions.</p>
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="grid2" style={{ marginBottom: '20px' }}>
+          <div className="field">
+            <label htmlFor="select-run-a">Reference run (Run A)</label>
+            <select
+              id="select-run-a"
+              value={runAId}
+              onChange={(e) => setRunAId(e.target.value)}
+            >
+              {state.runs.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.id} · {r.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <label htmlFor="select-run-b">Comparison run (Run B)</label>
+            <select
+              id="select-run-b"
+              value={runBId}
+              onChange={(e) => setRunBId(e.target.value)}
+            >
+              {state.runs.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.id} · {r.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style={{ width: '220px' }}>Metric</th>
+                <th>{runA ? `${runA.id} (${runA.title})` : 'Run A'}</th>
+                <th>{runB ? `${runB.id} (${runB.title})` : 'Run B'}</th>
+                <th style={{ width: '120px' }}>Comparative Delta</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Protocol Version</strong></td>
+                <td className="mono">{runA ? `v${runA.protocolVersion}` : '—'}</td>
+                <td className="mono">{runB ? `v${runB.protocolVersion}` : '—'}</td>
+                <td className="mono">{runA?.protocolVersion === runB?.protocolVersion ? 'Identical' : 'Mismatch'}</td>
+              </tr>
+              <tr>
+                <td><strong>Nominal Resistor (Ω)</strong></td>
+                <td className="mono">{runA?.resistor || '—'}</td>
+                <td className="mono">{runB?.resistor || '—'}</td>
+                <td className="mono">
+                  {runA && runB ? `${Number(runA.resistor) - Number(runB.resistor)} Ω` : '—'}
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Recorded Paired Trials</strong></td>
+                <td className="mono">{meanA?.validPairsCount || 0}</td>
+                <td className="mono">{meanB?.validPairsCount || 0}</td>
+                <td className="mono">
+                  {meanA && meanB ? meanA.validPairsCount - meanB.validPairsCount : '—'}
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Mean Calculated R (Ω)</strong></td>
+                <td className="mono">{meanA?.mean !== null && meanA ? meanA.mean.toFixed(2) : '—'}</td>
+                <td className="mono">{meanB?.mean !== null && meanB ? meanB.mean.toFixed(2) : '—'}</td>
+                <td className="mono">{resistanceDelta !== '—' ? `${resistanceDelta} Ω` : '—'}</td>
+              </tr>
+              <tr>
+                <td><strong>Documentation Completeness</strong></td>
+                <td className="mono">{compA ? `${compA.done}/${compA.total} (${compA.percent}%)` : '—'}</td>
+                <td className="mono">{compB ? `${compB.done}/${compB.total} (${compB.percent}%)` : '—'}</td>
+                <td className="mono">{compA && compB ? `${compA.percent - compB.percent}%` : '—'}</td>
+              </tr>
+              <tr>
+                <td><strong>Evidence Records</strong></td>
+                <td className="mono">{runA?.evidence.length || 0}</td>
+                <td className="mono">{runB?.evidence.length || 0}</td>
+                <td className="mono">{runA && runB ? runA.evidence.length - runB.evidence.length : '—'}</td>
+              </tr>
+              <tr>
+                <td><strong>Unresolved Review Items</strong></td>
+                <td className="mono">{compA?.unresolvedCount || 0}</td>
+                <td className="mono">{compB?.unresolvedCount || 0}</td>
+                <td className="mono">{compA && compB ? compA.unresolvedCount - compB.unresolvedCount : '—'}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

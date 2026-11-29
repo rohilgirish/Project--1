@@ -157,16 +157,35 @@ This document records the foundational architectural and design decisions for La
 
 ---
 
-## ADR-007: Governance of Missing Source Assets
+## ADR-007: Governance of Source Assets & Resolution of BLOCKER-001
 
-- **Date**: 2026-11-29
-- **Status**: Accepted
-- **Context**: `LabTrace_Frontend_Source.zip` (containing `index.html`, `styles.css`, `app.js`, `README.md`) was requested in the user prompt but is not currently present in the project workspace or host drive.
+- **Date**: 2026-11-29 / 2026-11-30
+- **Status**: Accepted & Resolved
+- **Context**: `LabTrace_Frontend_Source.zip` (containing `index.html`, `styles.css`, `app.js`, `README.md`) was supplied to the workspace root.
 - **Decision**:
-  - Explicitly document this absence as **BLOCKER-001**.
-  - Do not invent an unapproved alternative UI or guess prototype code.
-  - Extract and preserve the visual screenshot from the V2.0 DOCX (`desktop-1440px-approved-baseline.png`).
-  - Request user to supply `LabTrace_Frontend_Source.zip` before commencing Phase 2 frontend migration.
-  - Proceed with Phase 1 Firebase SDK proof-of-concept verification upon user authorization, as Phase 1 tests the AI SDK and App Check independently of the frontend application code.
+  - Extracted archive into `reference/approved-frontend/`.
+  - Preserved all files without modification, verified by SHA-256 checksums (`README.md`: `be49bd08...`, `app.js`: `9d3bdea6...`, `index.html`: `0281c25e...`, `styles.css`: `343adce0...`).
+  - Executed prototype on `http://localhost:8000/`, verified navigation, measurements, evidence uploads, checks, review, comparison, and report export.
+  - Locked this prototype as the definitive visual baseline for Phase 2.
 - **Consequences**:
-  - Maintains strict fidelity to the approved design without halting backend/SDK integration planning.
+  - BLOCKER-001 is fully resolved.
+  - Guarantees zero stylistic drift or unsolicited UI redesign.
+
+---
+
+## ADR-008: Mandatory Scientific, Cryptographic & Inference Disclaimers
+
+- **Date**: 2026-11-30
+- **Status**: Accepted (Phase 2 Architectural Lock)
+- **Context**: Scientific software requires absolute precision in claims regarding hardware eligibility, cryptographic security, inference provenance, and reproducibility.
+- **Decision**:
+  1. **Prompt API Availability States**: `LanguageModel.availability()` returns four distinct states: `"available"`, `"downloadable"`, `"downloading"`, or `"unavailable"`. The application must distinguish these states accurately and never display false model-ready indicators.
+  2. **Hardware Eligibility Boundaries**: Hardware eligibility for on-device Gemini Nano is not guaranteed by total RAM or reported shared GPU memory alone. Chrome component updater policies, background networking restrictions, and internal model execution flags govern actual runtime availability.
+  3. **Storage Security Boundaries**: Browser storage (IndexedDB / Dexie.js and localStorage) does not automatically provide application-level encryption. Confidential real-world research records must not be stored unencrypted in local browser storage without explicit user awareness.
+  4. **Audit Trail Boundaries**: Application-level append-only audit history is not tamper-proof. While content hashes demonstrate revision consistency, client-side audit logs cannot provide cryptographic non-repudiation or tamper-proofing against local database edits.
+  5. **Documentation Completeness vs Scientific Reproducibility**: Documentation completeness (e.g. 100% checks satisfied) is a measure of compliance with protocol record-keeping requirements, **not** proof of scientific reproducibility or empirical validity. All reports must display this explicit disclaimer.
+  6. **Scientific Calculation Scope**: GUM (Guide to the Expression of Uncertainty in Measurement) uncertainty and thermal drift analysis are optional extensions requiring appropriate instrument specifications, temperature coefficients, and calibration data. The baseline deterministic validation engine focuses on exact Ohm's law ($R = 1000 \cdot V / I$), finite bounds, and tolerance checks.
+  7. **Inference Provenance Isolation**: Successful automatic cloud fallback (`PREFER_ON_DEVICE` routing to cloud) does **not** establish successful on-device inference. Execution source must always be reported honestly from SDK response metadata (`in_cloud` vs `on_device`), and local inference tests (T03–T06, T09) remain strictly BLOCKED until genuine local inference runs on-device.
+- **Consequences**:
+  - Prevents overclaiming and maintains rigorous scientific honesty.
+  - Directs engineering focus to genuine, verified features.

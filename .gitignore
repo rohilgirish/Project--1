@@ -27,6 +27,7 @@ debug_token*
 temp_media/
 extracted_spec.txt
 *.log
+*.zip
 
 # OS & Editor
 .DS_Store
