@@ -211,12 +211,30 @@ document.getElementById('btn-load-unreadable-sample')?.addEventListener('click',
   imagePreview.style.display = 'block';
 });
 
+// Copy Debug Token
+document.getElementById('btn-copy-debug-token')?.addEventListener('click', () => {
+  const token = document.getElementById('active-debug-token')?.textContent?.trim();
+  if (token) {
+    navigator.clipboard.writeText(token).then(() => {
+      const btn = document.getElementById('btn-copy-debug-token');
+      if (btn) {
+        const originalText = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => {
+          btn.textContent = originalText;
+        }, 2000);
+      }
+    });
+  }
+});
+
 // Config Form Submission
 document.getElementById('btn-save-config')?.addEventListener('click', () => {
   const apiKey = (document.getElementById('cfg-api-key') as HTMLInputElement).value.trim();
   const projectId = (document.getElementById('cfg-project-id') as HTMLInputElement).value.trim();
   const appId = (document.getElementById('cfg-app-id') as HTMLInputElement).value.trim();
   const debugToken = (document.getElementById('cfg-debug-token') as HTMLInputElement).value.trim();
+  const recaptchaKey = (document.getElementById('cfg-recaptcha-key') as HTMLInputElement)?.value.trim();
 
   if (apiKey && projectId && appId) {
     harness.reconfigure({
@@ -224,6 +242,7 @@ document.getElementById('btn-save-config')?.addEventListener('click', () => {
       projectId,
       appId,
       appCheckDebugToken: debugToken || undefined,
+      reCaptchaEnterpriseSiteKey: recaptchaKey || undefined,
     });
     alert('Firebase configuration updated and re-initialized.');
   } else {
@@ -234,6 +253,24 @@ document.getElementById('btn-save-config')?.addEventListener('click', () => {
 // Initialize on load
 loadDefaultSampleImage().then(() => {
   renderState();
+
+  // Populate config fields if present
+  if (harness.system.config) {
+    const cfg = harness.system.config;
+    if (cfg.apiKey) (document.getElementById('cfg-api-key') as HTMLInputElement).value = cfg.apiKey;
+    if (cfg.projectId) (document.getElementById('cfg-project-id') as HTMLInputElement).value = cfg.projectId;
+    if (cfg.appId) (document.getElementById('cfg-app-id') as HTMLInputElement).value = cfg.appId;
+    if (cfg.appCheckDebugToken) {
+      (document.getElementById('cfg-debug-token') as HTMLInputElement).value = cfg.appCheckDebugToken;
+      const displayElem = document.getElementById('active-debug-token');
+      if (displayElem) displayElem.textContent = cfg.appCheckDebugToken;
+    }
+    if (cfg.reCaptchaEnterpriseSiteKey) {
+      const recaptchaElem = document.getElementById('cfg-recaptcha-key') as HTMLInputElement;
+      if (recaptchaElem) recaptchaElem.value = cfg.reCaptchaEnterpriseSiteKey;
+    }
+  }
+
   harness.checkDeviceModelReadiness().then((diag) => {
     modelStatusBadge.className = diag.available ? 'status-pill pass' : 'status-pill warning';
     modelStatusBadge.textContent = `Gemini Nano: ${diag.status}`;

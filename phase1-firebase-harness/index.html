@@ -408,6 +408,26 @@
     </header>
 
     <main>
+      <!-- App Check Localhost Debug Token Card -->
+      <section class="panel" style="border-left: 4px solid var(--accent); background: #ffffff;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+          <div>
+            <span class="badge badge-pass" style="font-size: 11px;">App Check Debug Provider Active (Localhost)</span>
+            <h3 style="margin: 6px 0 4px 0; font-size: 16px;">Firebase App Check Debug Token</h3>
+            <p style="margin: 0; color: var(--muted); font-size: 13px;">
+              Register this token in Firebase Console to authenticate cloud AI requests from localhost:
+            </p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <code id="active-debug-token" style="background: var(--bg); padding: 6px 12px; border-radius: 4px; font-weight: 600; font-size: 13px; border: 1px solid var(--line); user-select: all;">debug-token-guid</code>
+            <button id="btn-copy-debug-token" class="btn" style="font-size: 12px; padding: 6px 12px;">Copy Token</button>
+          </div>
+        </div>
+        <div style="margin-top: 10px; font-size: 12px; color: var(--ink-secondary); background: var(--bg); padding: 8px 12px; border-radius: 4px; border: 1px solid var(--line);">
+          <strong>How to Register in Firebase Console:</strong> Project <code>labtrace-ai-6bd20</code> &rarr; <strong>App Check</strong> &rarr; <strong>Apps</strong> tab &rarr; Click <code>&vellip;</code> next to <code>labtrace-web</code> &rarr; <strong>Manage debug tokens</strong> &rarr; Click <strong>Add debug token</strong> &rarr; Name: <code>localhost-dev</code>, Token: paste the token above &rarr; Click <strong>Save</strong>.
+        </div>
+      </section>
+
       <!-- Section 1: Diagnostics & Model Initialization -->
       <section class="panel">
         <h2>
@@ -577,8 +597,11 @@
             <label for="cfg-app-id">VITE_FIREBASE_APP_ID:</label>
             <input id="cfg-app-id" class="config-input" placeholder="1:123456789:web:abcdef" />
 
-            <label for="cfg-debug-token">VITE_FIREBASE_APPCHECK_DEBUG_TOKEN (Optional for localhost):</label>
-            <input id="cfg-debug-token" class="config-input" placeholder="00000000-0000-0000-0000-000000000000" />
+            <label for="cfg-debug-token">VITE_FIREBASE_APPCHECK_DEBUG_TOKEN (Localhost Debug Token):</label>
+            <input id="cfg-debug-token" class="config-input" placeholder="debug-token-guid" />
+
+            <label for="cfg-recaptcha-key">VITE_FIREBASE_RECAPTCHA_KEY (reCAPTCHA Enterprise Site Key):</label>
+            <input id="cfg-recaptcha-key" class="config-input" placeholder="6L..." />
           </div>
         </div>
         <button id="btn-save-config" class="btn">Apply Credentials & Re-initialize</button>

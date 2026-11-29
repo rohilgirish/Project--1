@@ -65,7 +65,10 @@ export function getFirebaseConfigFromEnv(): FirebaseClientConfig | null {
     messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
     appId,
     appCheckDebugToken: import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN || undefined,
-    reCaptchaEnterpriseSiteKey: import.meta.env.VITE_FIREBASE_RECAPTCHA_KEY || undefined,
+    reCaptchaEnterpriseSiteKey:
+      import.meta.env.VITE_FIREBASE_RECAPTCHA_KEY ||
+      import.meta.env.VITE_FIREBASE_RECAPTCHA_SITE_KEY ||
+      undefined,
     cloudModelId: import.meta.env.VITE_FIREBASE_CLOUD_MODEL || 'gemini-2.5-flash',
   };
 }
