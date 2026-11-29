@@ -124,7 +124,63 @@ The prototype was executed locally in Chrome on `http://localhost:8000/` (via `p
   7. *Comparison*: Side-by-side delta visualization between run pairs.
   8. *Report Export*: Clean JSON workspace export and `@media print` A4 report rendering.
 
-### 3.1.3 Known Prototype Deficiencies & Production Boundaries
+### 3.1.3 Authoritative Design Tokens Specification Lock
+Specification V2.0 and the approved prototype source lock the visual identity permanently. Phase 2 React components must use these exact CSS custom properties:
+
+```css
+:root {
+  /* Color Palette */
+  --paper: #f6f5f0;        /* Canvas / application background (warm academic paper tone) */
+  --surface: #fffefa;      /* Card, section, and table background (crisp document surface) */
+  --ink: #232a24;          /* Primary body typography and headings (deep charcoal) */
+  --muted: #606b63;        /* Subtitles, secondary labels, metadata, and borders */
+  --line: #dedfd6;         /* 1px delicate scientific dividers and table row borders */
+  --green: #345b45;        /* Primary action button, brand icon, focus highlight */
+  --green-dark: #244334;   /* Primary button active and hover state */
+  --selected: #e8ede4;     /* Active navigation row and selected pill background */
+  --warn: #925b22;         /* Amber warning status indicator and text */
+  --warn-bg: #f9f0df;      /* Warning callout and badge background */
+  --error: #a33d37;        /* Crimson error badge, deletion actions, failure indicator */
+  --error-bg: #f9e9e6;      /* Error callout and alert background */
+  --blue: #365d75;         /* Cloud execution indicator and technical metadata */
+
+  /* Typography Stack */
+  --serif: 'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --sans: 'IBM Plex Sans', 'Aptos', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+
+  /* Geometry & Radii */
+  --radius: 5px;           /* Standard subtle border-radius across buttons, cards, inputs */
+}
+```
+
+### 3.1.4 Layout System & Component Catalog
+1. **Shell & Navigation Sidebar**:
+   - `width: 224px` sticky desktop sidebar with subtle `border-right: 1px solid var(--line)`.
+   - Brand block: 16px padding, 22px SVG experiment flask/grid icon, `labtrace.` logotype with uppercase `small` tagline `EXPERIMENTAL INTEGRITY`.
+   - 8 primary navigation buttons (`Overview`, `Protocols`, `Experiments`, `Evidence library`, `Review queue`, `Compare runs`, `Reports`, `Settings`). Active state styled with `background: var(--selected); color: var(--green); font-weight: 600;`.
+   - Footer indicator: Live status dot (`.status-dot`), storage mode (`Local workspace`), and version (`v0.1`).
+2. **Topbar & Header**:
+   - `height: 59px`, `border-bottom: 1px solid var(--line)`, `padding: 0 24px`.
+   - Left: Breadcrumb hierarchy (`Workspace / <Section> / <EntityID>`).
+   - Right: Network status badge (`Network available` / `Offline`) and AI gateway status pill (`AI not connected` / `Gemini Nano`).
+3. **Workspace & Aside Split View**:
+   - Primary column (`.workspace`): Title, metadata tags (`Physics / Experiment`, `LT-001 · Protocol v1.0 · Draft`), action buttons (`All runs`, `New run`, `Run verification`), tab bar (`Protocol`, `Observations`, `Evidence`, `Findings`, `Report`).
+   - Aside column (`.aside`, `340px` sticky right drawer): Real-time documentation review findings, gap summaries, and scientific completeness progress indicator.
+4. **Form Controls & Measurement Grid**:
+   - Measurement Table: Monospace trial index (`01`, `02`), numeric inputs for Voltage ($V$) and Current ($I$ in mA), real-time calculated resistance $R = 1000 \cdot V / I$ formatted to 2 decimals, and delete action.
+   - Text inputs, textareas, selects: `border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 10px; font-family: var(--sans); font-size: 13px;`.
+   - Focus state: `outline: 2px solid var(--green); outline-offset: 1px;`.
+5. **Findings & Evidence Components**:
+   - `.finding`: Bordered cards with status dot (amber for warning), finding title, requirement detail, step linkage button (`View step S2`), and reviewer notes.
+   - `.evidence-grid`: Responsive card grid displaying image thumbnails, file metadata, associated protocol step badge, and preview modal trigger.
+   - `.stats`: 4-column counter block displaying quantitative counts (`Experiments: 2`, `Protocols: 1`, `Review items: 2`, `Evidence: 2`).
+6. **Responsive Breakpoints**:
+   - `@media (max-width: 1060px)`: Aside collapses beneath workspace; statistics convert to 2-column grid.
+   - `@media (max-width: 800px)`: Sidebar collapses off-canvas with fixed hamburger toggle (`.mobile-menu`); full mobile form optimization.
+   - `@media print`: Hides sidebar, topbar, action buttons, footer, and toast; formats clean A4 black-and-white laboratory passport.
+
+### 3.1.5 Known Prototype Deficiencies & Production Boundaries
 - **Storage**: Prototype relies on unencrypted `localStorage` (`labtrace.workspace.v1`) with ~5 MB browser quota; Phase 3 must replace this with IndexedDB (Dexie.js) supporting binary Blobs.
 - **Verification**: Only 4 procedural `if` statements in `checks()`; Phase 5 must introduce the full deterministic mathematical engine (GUM uncertainty, thermal coefficients) plus semantic AI extraction.
 - **AI Integration**: AI is completely disconnected in prototype (explicitly labeled in Settings); Phase 1/5 connects Firebase AI Logic.
@@ -159,10 +215,10 @@ Host machine telemetry was gathered on 2026-11-29:
 
 ```mermaid
 flowchart TD
-    B1["BLOCKER-001<br/>Missing LabTrace_Frontend_Source.zip"] --> M1["Mitigation: Extract visual baseline from DOCX media;<br/>Scaffold React 19 architecture;<br/>Request user to upload ZIP before Phase 2."]
-    B2["BLOCKER-002<br/>Missing Firebase Project Config"] --> M2["Mitigation: Author .env.example;<br/>Prepare standalone Phase 1 test harness;<br/>User registers Firebase Web App & enables Gemini API."]
-    B3["BLOCKER-003<br/>App Check Registration"] --> M3["Mitigation: Configure App Check debug token provider<br/>for localhost development harness."]
-    B4["BLOCKER-004<br/>Chrome Prompt API Flags"] --> M4["Mitigation: User enables flags in chrome://flags<br/>and updates Optimization Guide component."]
+    B1["BLOCKER-001 [RESOLVED]<br/>LabTrace_Frontend_Source.zip"] --> M1["Status: Extracted & verified in reference/approved-frontend/;<br/>SHA-256 validated; Desktop & Mobile screenshots captured;<br/>Design tokens locked for Phase 2."]
+    B2["BLOCKER-002 [RESOLVED]<br/>Firebase Project Config"] --> M2["Status: Configured for labtrace-ai-6bd20;<br/>T01, T07, T08 verified live."]
+    B3["BLOCKER-003 [RESOLVED]<br/>App Check Registration"] --> M3["Status: reCAPTCHA Enterprise & localhost debug token active;<br/>T02 verified live with attestation."]
+    B4["BLOCKER-004 [ACTIVE GATE]<br/>Chrome Prompt API Flags"] --> M4["Status: LanguageModel.availability() returns 'unavailable';<br/>User enables flags in interactive Chrome session;<br/>Fail-closed & cloud fallback verified."]
 ```
 
 1. **BLOCKER-001 (Critical for Phase 2 UI Port) — RESOLVED**:
