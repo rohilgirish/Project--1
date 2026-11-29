@@ -1,0 +1,27 @@
+name: Release preflight tests
+on:
+  push:
+    branches: [main, 'chatgpt/release-readiness']
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/check-release*'
+      - 'firebase.json'
+      - '.firebaserc'
+      - '.github/workflows/release-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/check-release.test.mjs
+      - run: node -e "JSON.parse(require('node:fs').readFileSync('firebase.json','utf8')); JSON.parse(require('node:fs').readFileSync('.firebaserc','utf8'));"
