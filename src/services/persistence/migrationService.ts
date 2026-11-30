@@ -244,6 +244,7 @@ export class MigrationService {
           revisionNumber: revNumber,
           createdAt: r.updated || now,
           contentHash,
+          evidenceHashes: evidenceList.map(ev => ({ id: ev.evidenceId, hash: ev.contentHash })),
           snapshot,
         },
         measurements,

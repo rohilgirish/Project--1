@@ -172,7 +172,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         const runReviews: ReviewEvent[] = reviewRecords
           .filter((rev) => rev.runId === r.id)
           .map((rev) => ({
-            id: rev.id,
+            id: rev.id.startsWith(r.id + ':') ? rev.id.slice(r.id.length + 1) : rev.id,
             findingId: rev.findingId,
             date: rev.createdAt,
             oldStatus: rev.previousStatus,

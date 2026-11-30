@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useSavedRevision } from '../features/reports/useSavedRevision';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
 import { calculateMeanResistance } from '../domain/calculations/scientificMath';
@@ -7,21 +8,24 @@ import { assessOhmTrial } from '../features/intelligence/verification';
 import { ReviewStatus } from '../features/review/reviewEngine';
 
 export const CompareRunsPage: React.FC = () => {
-  const { state } = useWorkspace();
+  const { state, isHydrating, saveStatus } = useWorkspace();
   const [runAId, setRunAId] = useState(state.runs[0]?.id || '');
   const [runBId, setRunBId] = useState(state.runs[1]?.id || state.runs[0]?.id || '');
 
   const runA = state.runs.find((r) => r.id === runAId);
   const runB = state.runs.find((r) => r.id === runBId);
 
+  const canRead = !isHydrating && (saveStatus === 'idle' || saveStatus === 'saved');
+  const revA = useSavedRevision(runA, canRead);
+  const revB = useSavedRevision(runB, canRead);
   const compA = runA ? calculateCompleteness(runA.checks) : null;
   const compB = runB ? calculateCompleteness(runB.checks) : null;
 
   const meanA = runA ? calculateMeanResistance(runA.measurements) : null;
   const meanB = runB ? calculateMeanResistance(runB.measurements) : null;
 
-  const makePassport = (run: typeof runA): Passport | null => {
-    if (!run) return null;
+  const makePassport = (run: typeof runA, revision: typeof revA): Passport | null => {
+    if (!run || !revision) return null;
     try {
       const proto = run.protocolSnapshot || state.protocols.find((p) => p.id === run.protocolId);
       const nominal = proto?.nominal ?? null;
@@ -36,13 +40,12 @@ export const CompareRunsPage: React.FC = () => {
       });
 
       const realEvidenceIds = run.evidence.map((e) => e.id);
-      const revNumber = run.reviews.length + 1;
 
       return buildPassport({
         runId: run.id,
-        runRevisionId: `REV-${run.id}-${revNumber}`,
+        runRevisionId: revision.id,
         protocolVersionId: `PV-${run.protocolId}-v${run.protocolVersion}`,
-        createdAt: run.created,
+        createdAt: revision.createdAt,
         checks: run.checks.map((c) => ({ id: c.id, satisfied: c.ok })),
         trials,
         findings: run.findings.map((f) => ({
@@ -57,8 +60,8 @@ export const CompareRunsPage: React.FC = () => {
     }
   };
 
-  const passportA = useMemo(() => makePassport(runA), [runA, state.protocols]);
-  const passportB = useMemo(() => makePassport(runB), [runB, state.protocols]);
+  const passportA = useMemo(() => makePassport(runA, revA), [runA, revA, state.protocols]);
+  const passportB = useMemo(() => makePassport(runB, revB), [runB, revB, state.protocols]);
 
   const comparison = useMemo(() => {
     if (!passportA || !passportB) return null;
