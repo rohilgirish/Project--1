@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   WorkspaceState,
   ExperimentRun,
@@ -11,6 +11,12 @@ import { IndexedDbAdapter } from '../services/persistence/indexedDbAdapter';
 import { runDeterministicChecks } from '../domain/validation/deterministicRules';
 import { createSeedWorkspace } from '../domain/models/seed';
 import { initFirebaseSystem, readEnvironmentConfig, FirebaseSystemState } from '../services/firebase/firebaseClient';
+import {
+  transitionReview,
+  ReviewAction,
+  ReviewStatus,
+  ReviewFinding,
+} from '../features/review/reviewEngine';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -36,6 +42,13 @@ interface WorkspaceContextType {
   deleteEvidence: (runId: string, evidenceId: string) => void;
   runVerification: (runId: string) => void;
   toggleFindingReview: (runId: string, findingId: string, note?: string) => void;
+  applyReviewAction: (
+    runId: string,
+    findingId: string,
+    action: ReviewAction,
+    rationale: string,
+    correctionRevisionId?: string
+  ) => void;
   // Protocol Actions
   createProtocol: (proto: Omit<Protocol, 'id'>) => Protocol;
   updateProtocol: (proto: Protocol) => void;
@@ -61,6 +74,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     initFirebaseSystem(readEnvironmentConfig())
   );
 
+  // Serialized async write queue to eliminate concurrent write races
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -71,10 +87,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Initialize workspace from IndexedDB persistence
   useEffect(() => {
     let mounted = true;
-    storageAdapter.loadWorkspace()
+    storageAdapter
+      .loadWorkspace()
       .then((loaded) => {
         if (!mounted) return;
-        // Re-run checks for any runs loaded
         const hydratedRuns = loaded.runs.map((r) => {
           const proto = r.protocolSnapshot || loaded.protocols.find((p) => p.id === r.protocolId);
           const checks = runDeterministicChecks(r, proto);
@@ -104,15 +120,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, []);
 
-  // Save changes to Dexie persistence adapter
+  // Strictly serialized save pipeline preventing interleaved writes
   const persist = useCallback(
     (nextState: WorkspaceState) => {
       setState(nextState);
       setSaveStatus('saving');
       setSaveError(null);
 
-      storageAdapter
-        .saveWorkspace(nextState)
+      saveQueueRef.current = saveQueueRef.current
+        .then(() => storageAdapter.saveWorkspace(nextState))
         .then(() => {
           setSaveStatus('saved');
         })
@@ -139,6 +155,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const createRun = useCallback(
     (title: string, protocolId: string): ExperimentRun => {
+      if (isHydrating) {
+        throw new Error('Workspace is hydrating; cannot create run.');
+      }
       const proto = getProtocol(protocolId);
       const newId = `LT-${String(state.runs.length + 1).padStart(3, '0')}`;
       const now = new Date().toISOString();
@@ -177,11 +196,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       showToast(`Created experiment ${newId}`);
       return newRun;
     },
-    [state, getProtocol, persist, showToast]
+    [state, isHydrating, getProtocol, persist, showToast]
   );
 
   const updateRun = useCallback(
     (updated: ExperimentRun) => {
+      if (isHydrating) return;
       const proto = updated.protocolSnapshot || getProtocol(updated.protocolId);
       const checks = runDeterministicChecks(updated, proto);
       const runWithChecks = { ...updated, checks, updated: new Date().toISOString() };
@@ -192,7 +212,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         runs: nextRuns,
       });
     },
-    [state, getProtocol, persist]
+    [state, isHydrating, getProtocol, persist]
   );
 
   const addTrial = useCallback(
@@ -236,7 +256,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
 
-      // Retain full float precision in string format
       const updatedMeasurements = run.measurements.map((m) =>
         m.id === trialId ? { ...m, [field]: value } : m
       );
@@ -360,31 +379,91 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [getRun, getProtocol, state, persist, showToast]
   );
 
-  const toggleFindingReview = useCallback(
-    (runId: string, findingId: string, note?: string) => {
+  // Rigorous human review state machine transitions
+  const applyReviewAction = useCallback(
+    (
+      runId: string,
+      findingId: string,
+      action: ReviewAction,
+      rationale: string,
+      correctionRevisionId?: string
+    ) => {
       const run = getRun(runId);
       if (!run) return;
 
-      const updatedFindings: Finding[] = run.findings.map((f) => {
-        if (f.id === findingId) {
-          const nextStatus: Finding['status'] = f.status === 'Open' ? 'Confirmed' : 'Open';
-          return {
-            ...f,
-            status: nextStatus,
-            reviewNote: note !== undefined ? note : f.reviewNote,
-          };
-        }
-        return f;
-      });
+      const finding = run.findings.find((f) => f.id === findingId);
+      if (!finding) return;
+
+      const existingReviews = run.reviews.filter((r) => r.findingId === findingId);
+      const currentRevision = existingReviews.length;
+
+      const rf: ReviewFinding = {
+        id: finding.id,
+        runId: run.id,
+        status: finding.status as ReviewStatus,
+        revision: currentRevision,
+        evidenceIds: finding.evidenceIds,
+      };
+
+      const now = new Date().toISOString();
+      const eventId = `rev_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+
+      const { finding: nextFinding, event: reviewEvent } = transitionReview(
+        rf,
+        {
+          action,
+          expectedRevision: currentRevision,
+          rationale,
+          correctionRevisionId,
+        },
+        eventId,
+        now
+      );
+
+      const updatedFindings = run.findings.map((f) =>
+        f.id === findingId
+          ? {
+              ...f,
+              status: nextFinding.status,
+              reviewNote: rationale,
+            }
+          : f
+      );
 
       const updatedRun: ExperimentRun = {
         ...run,
         findings: updatedFindings,
+        reviews: [
+          ...run.reviews,
+          {
+            id: reviewEvent.id,
+            findingId: reviewEvent.findingId,
+            date: reviewEvent.createdAt,
+            oldStatus: reviewEvent.previousStatus,
+            newStatus: reviewEvent.newStatus,
+            reviewerNote: reviewEvent.rationale,
+          },
+        ],
       };
+
       updateRun(updatedRun);
-      showToast('Finding review status updated');
+      showToast(`Review updated: ${action} (${nextFinding.status})`);
     },
     [getRun, updateRun, showToast]
+  );
+
+  const toggleFindingReview = useCallback(
+    (runId: string, findingId: string, note?: string) => {
+      const run = getRun(runId);
+      if (!run) return;
+      const finding = run.findings.find((f) => f.id === findingId);
+      if (!finding) return;
+
+      const action: ReviewAction = finding.status === 'Open' ? 'confirm' : 'reopen';
+      const rationale = note || (action === 'confirm' ? 'Confirmed by human reviewer' : 'Reopened for investigation');
+      applyReviewAction(runId, findingId, action, rationale);
+    },
+    [getRun, applyReviewAction]
   );
 
   const createProtocol = useCallback(
@@ -393,25 +472,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const newProto: Protocol = {
         ...proto,
         id: newId,
+        version: proto.version || '1.0',
       };
       persist({
         ...state,
         protocols: [...state.protocols, newProto],
       });
-      showToast(`Created protocol ${newId}`);
+      showToast(`Created protocol ${newId} (v${newProto.version})`);
       return newProto;
     },
     [state, persist, showToast]
   );
 
+  // Immutable protocol versioning: increment version when modified, preserving historical versions
   const updateProtocol = useCallback(
     (proto: Protocol) => {
-      const nextProtos = state.protocols.map((p) => (p.id === proto.id ? proto : p));
+      const currentVersionNum = parseFloat(proto.version || '1.0');
+      const nextVersion = (currentVersionNum + 0.1).toFixed(1);
+
+      const updatedProto: Protocol = {
+        ...proto,
+        version: nextVersion,
+      };
+
+      const nextProtos = state.protocols.map((p) => (p.id === proto.id ? updatedProto : p));
       persist({
         ...state,
         protocols: nextProtos,
       });
-      showToast(`Updated protocol ${proto.id}`);
+      showToast(`Updated protocol ${proto.id} to version ${nextVersion}`);
     },
     [state, persist, showToast]
   );
@@ -495,6 +584,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deleteEvidence,
       runVerification,
       toggleFindingReview,
+      applyReviewAction,
       createProtocol,
       updateProtocol,
       setCloudPrivacyConsent,
@@ -523,6 +613,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deleteEvidence,
       runVerification,
       toggleFindingReview,
+      applyReviewAction,
       createProtocol,
       updateProtocol,
       setCloudPrivacyConsent,

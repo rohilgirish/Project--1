@@ -18,7 +18,7 @@ export interface ProtocolRecord {
 export interface ProtocolVersionRecord {
   id: string; // e.g. "PV-P-001-v1.0"
   protocolId: string;
-  version: string; // e.g. "1.0"
+  version: string; // e.g. "1.0", "1.1"
   description: string;
   steps: Array<{ id: string; text: string; kind: StepKind }>;
   requiredTrials: number;
@@ -53,7 +53,8 @@ export interface RunRevisionRecord {
 }
 
 export interface MeasurementRecord {
-  id: string; // e.g. "m1"
+  id: string; // e.g. "LT-001:m1"
+  measurementId: string; // e.g. "m1"
   runId: string;
   stepId: string;
   trialNumber: number;
@@ -63,7 +64,8 @@ export interface MeasurementRecord {
 }
 
 export interface EvidenceRecord {
-  id: string; // e.g. "E-001"
+  id: string; // e.g. "LT-001:E-001" (globally unique primary key)
+  evidenceId: string; // e.g. "E-001" (run-local ID)
   runId: string;
   stepId: string;
   filename: string;
@@ -75,7 +77,8 @@ export interface EvidenceRecord {
 }
 
 export interface FindingRecord {
-  id: string;
+  id: string; // e.g. "LT-001:resistor" (globally unique primary key)
+  findingId: string; // e.g. "resistor" (run-local ID)
   runId: string;
   requirementId: string;
   stepId: string;
@@ -83,6 +86,7 @@ export interface FindingRecord {
   title: string;
   detail: string;
   status: FindingStatus;
+  reviewNote?: string; // Faithfully preserved review rationale
   source: 'Rule-based check' | 'AI semantic check';
   evidenceIds: string[];
   createdAt: string;
@@ -142,15 +146,16 @@ export class LabTraceDatabase extends Dexie {
   constructor(databaseName: string = 'LabTraceDatabase') {
     super(databaseName);
 
-    // Version 1 Schema indexing all 11 tables according to V2.0 Specification
+    // Schema indexing all 11 tables according to V2.0 Specification
+    // Using globally unique run-scoped IDs to prevent cross-run collisions
     this.version(1).stores({
       protocols: 'id, title, activeVersionId, createdAt, updatedAt',
       protocolVersions: 'id, protocolId, version, sourceHash, approvedAt, createdAt',
       runs: 'id, protocolVersionId, title, status, createdAt, updatedAt, revisionNumber',
       runRevisions: 'id, runId, revisionNumber, createdAt, contentHash',
-      measurements: 'id, runId, stepId, trialNumber, recordedAt',
-      evidence: 'id, runId, stepId, filename, mimeType, contentHash, createdAt',
-      findings: 'id, runId, requirementId, severity, status, createdAt',
+      measurements: 'id, runId, measurementId, stepId, trialNumber, recordedAt',
+      evidence: 'id, runId, evidenceId, stepId, filename, mimeType, contentHash, createdAt',
+      findings: 'id, runId, findingId, requirementId, severity, status, createdAt',
       reviewEvents: 'id, findingId, runId, previousStatus, newStatus, createdAt',
       inferenceEvents: 'id, runId, operation, requestedMode, actualSource, success, createdAt',
       reports: 'id, runId, runRevisionId, generatedAt, contentHash',

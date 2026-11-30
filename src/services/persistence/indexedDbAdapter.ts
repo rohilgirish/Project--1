@@ -16,6 +16,14 @@ import { blobToDataUrl, dataUrlToBlob, computeContentHash } from './blobUtils';
 import { WorkspaceStateSchema } from '../../domain/schemas/entitySchemas';
 import { createSeedWorkspace } from '../../domain/models/seed';
 
+export interface FullWorkspaceExportBundle {
+  workspace: WorkspaceState;
+  historicalVersions?: any[];
+  historicalRevisions?: any[];
+  reports?: any[];
+  inferenceEvents?: any[];
+}
+
 export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
   private db: LabTraceDatabase;
   private migrationService: MigrationService;
@@ -37,6 +45,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
 
   /**
    * Loads full workspace state from IndexedDB, ensuring migration was executed.
+   * Reconstitutes exact historical protocol versions for each run without synthesizing defaults.
    */
   public async loadWorkspace(): Promise<WorkspaceState> {
     await this.migrationService.ensureMigrated();
@@ -63,33 +72,58 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
       this.db.settings.get('app_settings'),
     ]);
 
-    // Reconstruct protocols with active versions
+    // Map protocols with their currently active version
     const protocols: Protocol[] = protocolRecords.map((p) => {
       const activeVer =
         versionRecords.find((v) => v.id === p.activeVersionId) ||
         versionRecords.find((v) => v.protocolId === p.id);
 
+      if (!activeVer) {
+        throw new Error(`Integrity error: Protocol ${p.id} has no valid active version record.`);
+      }
+
       return {
         id: p.id,
         title: p.title,
         discipline: p.discipline,
-        version: activeVer?.version || '1.0',
-        description: activeVer?.description || '',
-        steps: activeVer?.steps || [],
-        requiredTrials: activeVer?.requiredTrials || 3,
-        nominal: activeVer?.nominal || 220,
-        tolerancePercent: activeVer?.tolerancePercent,
+        version: activeVer.version,
+        description: activeVer.description,
+        steps: activeVer.steps,
+        requiredTrials: activeVer.requiredTrials,
+        nominal: activeVer.nominal,
+        tolerancePercent: activeVer.tolerancePercent,
       };
     });
 
-    // Reconstruct runs
+    // Reconstruct runs with exact historical protocol snapshots
     const runs: ExperimentRun[] = await Promise.all(
       runRecords.map(async (r) => {
+        // Look up the exact historical protocol version referenced by the run
+        const matchedVersion = versionRecords.find((v) => v.id === r.protocolVersionId);
+        if (!matchedVersion) {
+          throw new Error(
+            `Integrity error: Run ${r.id} references missing protocol version ${r.protocolVersionId}. Cannot synthesize defaults.`
+          );
+        }
+
+        const matchedProtocolRecord = protocolRecords.find((p) => p.id === matchedVersion.protocolId);
+        const historicalProtocolSnapshot: Protocol = {
+          id: matchedVersion.protocolId,
+          title: matchedProtocolRecord?.title || matchedVersion.protocolId,
+          discipline: matchedProtocolRecord?.discipline || 'Physics',
+          version: matchedVersion.version,
+          description: matchedVersion.description,
+          steps: matchedVersion.steps,
+          requiredTrials: matchedVersion.requiredTrials,
+          nominal: matchedVersion.nominal,
+          tolerancePercent: matchedVersion.tolerancePercent,
+        };
+
         const runMeasurements: MeasurementPair[] = measurementRecords
           .filter((m) => m.runId === r.id)
           .sort((a, b) => a.trialNumber - b.trialNumber)
           .map((m) => ({
-            id: m.id,
+            id: m.measurementId || (m.id.includes(':') ? m.id.split(':')[1] : m.id),
             v: m.v,
             i: m.i,
           }));
@@ -106,8 +140,9 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
                   dataUrl = undefined;
                 }
               }
+              const localEvidenceId = e.evidenceId || (e.id.includes(':') ? e.id.split(':')[1] : e.id);
               return {
-                id: e.id,
+                id: localEvidenceId,
                 name: e.filename,
                 type: e.mimeType,
                 text: e.textContent,
@@ -120,15 +155,19 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
 
         const runFindings: Finding[] = findingRecords
           .filter((f) => f.runId === r.id)
-          .map((f) => ({
-            id: f.requirementId || f.id,
-            step: f.stepId,
-            title: f.title,
-            detail: f.detail,
-            status: f.status,
-            source: f.source,
-            evidenceIds: f.evidenceIds,
-          }));
+          .map((f) => {
+            const localFindingId = f.findingId || (f.id.includes(':') ? f.id.split(':')[1] : f.requirementId || f.id);
+            return {
+              id: localFindingId,
+              step: f.stepId,
+              title: f.title,
+              detail: f.detail,
+              status: f.status,
+              reviewNote: f.reviewNote || '', // Faithfully reconstructed
+              source: f.source,
+              evidenceIds: f.evidenceIds || [],
+            };
+          });
 
         const runReviews: ReviewEvent[] = reviewRecords
           .filter((rev) => rev.runId === r.id)
@@ -141,13 +180,11 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
             reviewerNote: rev.reviewerNote,
           }));
 
-        const proto = protocols.find((p) => p.id === r.protocolId);
-
         return {
           id: r.id,
           protocolId: r.protocolId,
-          protocolVersion: r.protocolVersionId.replace(`PV-${r.protocolId}-v`, '') || '1.0',
-          protocolSnapshot: proto,
+          protocolVersion: matchedVersion.version,
+          protocolSnapshot: historicalProtocolSnapshot,
           title: r.title,
           created: r.createdAt,
           updated: r.updatedAt,
@@ -164,7 +201,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
       })
     );
 
-    // Reconstruct logs
+    // Reconstruct logs from inference records
     const logs: AuditLog[] = inferenceRecords.map((inf) => ({
       id: inf.id,
       date: inf.createdAt,
@@ -184,6 +221,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
   /**
    * Saves workspace state to Dexie with atomic revision tracking.
    * Pre-processes blobs and hashes before entering Dexie transaction to prevent premature commit.
+   * Writes inference log records to inferenceEvents table.
    */
   public async saveWorkspace(state: WorkspaceState): Promise<void> {
     const now = new Date().toISOString();
@@ -265,12 +303,14 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
       };
       const contentHash = await computeContentHash(JSON.stringify(snapshot));
 
-      // Measurements
+      // Measurements: Scoped ID ${r.id}:${m.id}
       const measurements: any[] = [];
       let trialNum = 1;
       for (const m of r.measurements) {
+        const localId = m.id || `m${trialNum}`;
         measurements.push({
-          id: m.id || `m-${r.id}-${trialNum}`,
+          id: `${r.id}:${localId}`,
+          measurementId: localId,
           runId: r.id,
           stepId: 'S3',
           trialNumber: trialNum++,
@@ -280,23 +320,20 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         });
       }
 
-      // Evidence
+      // Evidence: Scoped ID ${r.id}:${ev.id}
       const evidenceList: any[] = [];
       for (const ev of r.evidence) {
         let blob: Blob;
         if (ev.dataUrl) {
-          try {
-            blob = await dataUrlToBlob(ev.dataUrl);
-          } catch {
-            blob = new Blob([ev.text || ''], { type: ev.type || 'text/plain' });
-          }
+          blob = await dataUrlToBlob(ev.dataUrl);
         } else {
           blob = new Blob([ev.text || ''], { type: ev.type || 'text/plain' });
         }
 
         const evHash = await computeContentHash(blob);
         evidenceList.push({
-          id: ev.id,
+          id: `${r.id}:${ev.id}`,
+          evidenceId: ev.id,
           runId: r.id,
           stepId: ev.step || 'S4',
           filename: ev.name,
@@ -308,11 +345,12 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         });
       }
 
-      // Findings
+      // Findings: Scoped ID ${r.id}:${f.id}
       const findingsList: any[] = [];
       for (const f of r.findings) {
         findingsList.push({
-          id: f.id,
+          id: `${r.id}:${f.id}`,
+          findingId: f.id,
           runId: r.id,
           requirementId: f.id,
           stepId: f.step,
@@ -320,6 +358,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           title: f.title,
           detail: f.detail,
           status: f.status,
+          reviewNote: f.reviewNote || '', // Faithfully preserved
           source: f.source,
           evidenceIds: f.evidenceIds || [],
           createdAt: now,
@@ -369,7 +408,24 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
       });
     }
 
-    // 3. Perform atomic Dexie writes
+    // 3. Precompute inference log records from workspace.logs
+    const preparedLogs: any[] = [];
+    if (Array.isArray(state.logs)) {
+      for (const l of state.logs) {
+        preparedLogs.push({
+          id: l.id,
+          runId: l.run,
+          operation: 'verification',
+          requestedMode: l.mode,
+          actualSource: 'unknown',
+          success: l.result.toLowerCase().includes('pass') || l.result.toLowerCase().includes('ok'),
+          errorMessage: l.result,
+          createdAt: l.date || now,
+        });
+      }
+    }
+
+    // 4. Perform atomic Dexie writes
     await this.db.transaction(
       'rw',
       [
@@ -381,6 +437,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         this.db.evidence,
         this.db.findings,
         this.db.reviewEvents,
+        this.db.inferenceEvents,
         this.db.settings,
       ],
       async () => {
@@ -395,7 +452,6 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           await this.db.runs.put(r.run);
           await this.db.runRevisions.put(r.revision);
 
-          // Delete existing measurements, evidence, findings for this run
           await this.db.measurements.where('runId').equals(r.run.id).delete();
           for (const m of r.measurements) {
             await this.db.measurements.put(m);
@@ -416,6 +472,11 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           }
         }
 
+        // Inference Events (Audit Logs)
+        for (const l of preparedLogs) {
+          await this.db.inferenceEvents.put(l);
+        }
+
         // Settings
         await this.db.settings.put({
           id: 'app_settings',
@@ -428,20 +489,44 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
   }
 
   /**
-   * Exports full workspace JSON with Blobs serialized as data URLs for portability.
+   * Exports full workspace JSON bundle including historical versions, revisions, and logs.
    */
   public async exportJson(): Promise<string> {
-    const state = await this.loadWorkspace();
-    return JSON.stringify(state, null, 2);
+    const workspace = await this.loadWorkspace();
+    const [historicalVersions, historicalRevisions, reports, inferenceEvents] = await Promise.all([
+      this.db.protocolVersions.toArray(),
+      this.db.runRevisions.toArray(),
+      this.db.reports.toArray(),
+      this.db.inferenceEvents.toArray(),
+    ]);
+
+    const bundle: FullWorkspaceExportBundle = {
+      workspace,
+      historicalVersions,
+      historicalRevisions,
+      reports,
+      inferenceEvents,
+    };
+
+    return JSON.stringify(bundle, null, 2);
   }
 
   /**
-   * Validates and imports a JSON backup, restoring all tables.
+   * Validates and imports a JSON backup, restoring all tables and historical versions.
    */
   public async importJson(jsonStr: string): Promise<WorkspaceState> {
     const parsed = JSON.parse(jsonStr);
-    const validated = WorkspaceStateSchema.parse(parsed);
-    await this.migrationService.importWorkspaceToDb(validated, false);
+
+    let workspace: WorkspaceState;
+    if (parsed && typeof parsed === 'object' && 'workspace' in parsed) {
+      // Full export bundle
+      const bundle = parsed as FullWorkspaceExportBundle;
+      workspace = WorkspaceStateSchema.parse(bundle.workspace);
+    } else {
+      workspace = WorkspaceStateSchema.parse(parsed);
+    }
+
+    await this.migrationService.importWorkspaceToDb(workspace, false);
     return await this.loadWorkspace();
   }
 

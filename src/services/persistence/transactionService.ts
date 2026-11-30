@@ -7,21 +7,9 @@ export class TransactionService {
 
   /**
    * Atomically records a new immutable revision snapshot for an experiment run.
+   * Allocates the sequential revision number inside the transaction using .add() to guarantee immutability.
    */
   public async commitRunRevision(run: ExperimentRun): Promise<number> {
-    // 1. Prepare and compute content hash outside of the transaction to prevent premature commit
-    const existingRevisions = await this.db.runRevisions
-      .where('runId')
-      .equals(run.id)
-      .toArray();
-
-    const nextRevNum = existingRevisions.length > 0
-      ? Math.max(...existingRevisions.map((r) => r.revisionNumber)) + 1
-      : 1;
-
-    const revId = `REV-${run.id}-${nextRevNum}`;
-    const now = new Date().toISOString();
-
     const snapshot = {
       id: run.id,
       title: run.title,
@@ -35,13 +23,26 @@ export class TransactionService {
       findings: run.findings,
       reviews: run.reviews,
       checks: run.checks,
+      evidenceRefs: run.evidence.map((e) => ({ id: e.id, name: e.name, type: e.type, created: e.created })),
     };
 
     const contentHash = await computeContentHash(JSON.stringify(snapshot));
+    const now = new Date().toISOString();
 
-    // 2. Perform fast, pure Dexie write operations inside atomic transaction
-    await this.db.transaction('rw', [this.db.runs, this.db.runRevisions], async () => {
-      await this.db.runRevisions.put({
+    return await this.db.transaction('rw', [this.db.runs, this.db.runRevisions], async () => {
+      const existingRevisions = await this.db.runRevisions
+        .where('runId')
+        .equals(run.id)
+        .toArray();
+
+      const nextRevNum = existingRevisions.length > 0
+        ? Math.max(...existingRevisions.map((r) => r.revisionNumber)) + 1
+        : 1;
+
+      const revId = `REV-${run.id}-${nextRevNum}`;
+
+      // Use add() to strictly prevent accidental overwrite of existing revision records
+      await this.db.runRevisions.add({
         id: revId,
         runId: run.id,
         revisionNumber: nextRevNum,
@@ -57,13 +58,13 @@ export class TransactionService {
           updatedAt: now,
         });
       }
-    });
 
-    return nextRevNum;
+      return nextRevNum;
+    });
   }
 
   /**
-   * Retrieves revision history for a run.
+   * Retrieves revision history for a run sorted strictly by revision number.
    */
   public async getRunRevisions(runId: string) {
     return await this.db.runRevisions

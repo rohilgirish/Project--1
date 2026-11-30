@@ -27,6 +27,7 @@ export const ExperimentWorkspacePage: React.FC = () => {
     deleteEvidence,
     runVerification,
     toggleFindingReview,
+    applyReviewAction,
     showToast,
   } = useWorkspace();
 
@@ -158,6 +159,8 @@ export const ExperimentWorkspacePage: React.FC = () => {
             <>
               <MeasureTable
                 measurements={run.measurements}
+                nominalOhm={protocol?.nominal ?? (Number(run.resistor) || 220)}
+                tolerancePercent={5}
                 onUpdate={(trialId, field, value) => updateMeasurement(run.id, trialId, field, value)}
                 onAdd={() => addTrial(run.id)}
                 onRemove={(trialId) => removeTrial(run.id, trialId)}
@@ -225,6 +228,9 @@ export const ExperimentWorkspacePage: React.FC = () => {
                     key={f.id}
                     finding={f}
                     onToggleReview={() => toggleFindingReview(run.id, f.id)}
+                    onApplyAction={(action, rationale, corrRev) =>
+                      applyReviewAction(run.id, f.id, action, rationale, corrRev)
+                    }
                     onNavigateStep={handleStepNavigation}
                   />
                 ))

@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
 import { calculateMeanResistance } from '../domain/calculations/scientificMath';
+import { buildPassport, comparePassports, Passport } from '../features/reports/passport';
+import { assessOhmTrial } from '../features/intelligence/verification';
+import { ReviewStatus } from '../features/review/reviewEngine';
 
 export const CompareRunsPage: React.FC = () => {
   const { state } = useWorkspace();
@@ -16,6 +19,56 @@ export const CompareRunsPage: React.FC = () => {
 
   const meanA = runA ? calculateMeanResistance(runA.measurements) : null;
   const meanB = runB ? calculateMeanResistance(runB.measurements) : null;
+
+  const makePassport = (run: typeof runA): Passport | null => {
+    if (!run) return null;
+    try {
+      const proto = run.protocolSnapshot || state.protocols.find((p) => p.id === run.protocolId);
+      const nominal = proto?.nominal ?? 220;
+      const trials = run.measurements.map((m) => {
+        const check = assessOhmTrial(m.v, m.i, nominal, 5);
+        const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;
+        return {
+          resistanceOhm,
+          consistency: check.status,
+        };
+      });
+
+      const evidenceSet = new Set(run.evidence.map((e) => e.id));
+      run.findings.forEach((f) => {
+        (f.evidenceIds || []).forEach((id) => evidenceSet.add(id));
+      });
+
+      return buildPassport({
+        runId: run.id,
+        runRevisionId: `${run.id}:rev_current`,
+        protocolVersionId: `${run.protocolId}:v${run.protocolVersion}`,
+        createdAt: run.created,
+        checks: run.checks.map((c) => ({ id: c.id, satisfied: c.ok })),
+        trials,
+        findings: run.findings.map((f) => ({
+          id: f.id,
+          status: (f.status || 'Open') as ReviewStatus,
+          evidenceIds: f.evidenceIds || [],
+        })),
+        evidenceIds: Array.from(evidenceSet),
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const passportA = useMemo(() => makePassport(runA), [runA, state.protocols]);
+  const passportB = useMemo(() => makePassport(runB), [runB, state.protocols]);
+
+  const comparison = useMemo(() => {
+    if (!passportA || !passportB) return null;
+    try {
+      return comparePassports(passportA, passportB);
+    } catch {
+      return null;
+    }
+  }, [passportA, passportB]);
 
   const resistanceDelta =
     meanA?.mean !== null && meanB?.mean !== null && meanA && meanB
@@ -33,6 +86,27 @@ export const CompareRunsPage: React.FC = () => {
       </div>
 
       <div className="section">
+        {comparison && (
+          <div
+            className="callout"
+            style={{
+              marginBottom: '20px',
+              background: comparison.meanDeltaOhm !== null ? 'var(--selected)' : 'var(--warn-bg)',
+              borderColor: comparison.meanDeltaOhm !== null ? 'var(--green)' : 'var(--warn)',
+            }}
+          >
+            {comparison.meanDeltaOhm !== null ? (
+              <p style={{ color: 'var(--green-dark)', fontWeight: 500 }}>
+                Passport Comparison: Both runs execute protocol v{runA?.protocolVersion}. Mean resistance delta: {comparison.meanDeltaOhm.toFixed(2)} Ω ({comparison.percentDeltaFromRight?.toFixed(2)}% difference).
+              </p>
+            ) : (
+              <p style={{ color: 'var(--warn)', fontWeight: 500 }}>
+                Passport Warning: Runs use different protocol versions or lack valid positive resistance readings. Direct scientific comparison requires identical reference baselines.
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="grid2" style={{ marginBottom: '20px' }}>
           <div className="field">
             <label htmlFor="select-run-a">Reference run (Run A)</label>

@@ -14,18 +14,32 @@ if (typeof Blob !== 'undefined' && typeof Blob.prototype.arrayBuffer !== 'functi
 
 /**
  * Converts a data URL (e.g. data:image/png;base64,...) to a binary Blob.
+ * Surfaces an error immediately if the input is malformed, never substituting an empty Blob.
  */
 export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
-  const parts = dataUrl.split(',');
-  const mimeMatch = parts[0].match(/:(.*?);/);
-  const mimeType = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
-  const binaryStr = atob(parts[1]);
-  const len = binaryStr.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binaryStr.charCodeAt(i);
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) {
+    throw new Error('Invalid image data URL format: must begin with data: scheme.');
   }
-  return new Blob([bytes], { type: mimeType });
+
+  const parts = dataUrl.split(',');
+  if (parts.length !== 2) {
+    throw new Error('Invalid image data URL format: missing data comma separator.');
+  }
+
+  const mimeMatch = parts[0].match(/^data:(.*?);base64$/i);
+  const mimeType = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+
+  try {
+    const binaryStr = atob(parts[1]);
+    const len = binaryStr.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binaryStr.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeType });
+  } catch (err: any) {
+    throw new Error(`Failed to decode base64 data URL: ${err?.message || err}`);
+  }
 }
 
 /**
@@ -44,8 +58,13 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 
 /**
  * Computes SHA-256 hash of a Blob or string using Web Crypto API.
+ * Strictly fails closed by throwing an error if the Web Crypto API is unavailable.
  */
 export async function computeContentHash(content: Blob | string): Promise<string> {
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    throw new Error('Web Crypto API unavailable: Cannot compute cryptographic content hash.');
+  }
+
   let buffer: ArrayBuffer;
   if (typeof content === 'string') {
     buffer = new TextEncoder().encode(content).buffer as ArrayBuffer;
@@ -58,16 +77,6 @@ export async function computeContentHash(content: Blob | string): Promise<string
       reader.onerror = reject;
       reader.readAsArrayBuffer(content);
     });
-  }
-
-  if (typeof crypto === 'undefined' || !crypto.subtle) {
-    let hash = 0;
-    const view = new Uint8Array(buffer);
-    for (let i = 0; i < view.length; i++) {
-      hash = (hash << 5) - hash + view[i];
-      hash |= 0;
-    }
-    return Math.abs(hash).toString(16).padStart(64, '0');
   }
 
   const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);

@@ -66,7 +66,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
       'private_raw_data'
     );
     expect(resPrefer.success).toBe(false);
-    expect(resPrefer.error).toContain('Privacy violation: Raw benchmark data');
+    expect(resPrefer.error).toContain('Privacy violation: Private raw data');
 
     const resCloud = await executeInference(
       getMockFirebase(),
@@ -76,7 +76,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
       'private_raw_data'
     );
     expect(resCloud.success).toBe(false);
-    expect(resCloud.error).toContain('Privacy violation: Raw benchmark data');
+    expect(resCloud.error).toContain('Privacy violation: Private raw data');
   });
 
   it('3. PREFER_ON_DEVICE allows cloud fallback for approved_sanitized_summary ONLY with valid consent hash', async () => {

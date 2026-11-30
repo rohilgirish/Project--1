@@ -1,39 +1,123 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { Plus, FileText } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { Tag } from '../components/feedback/Tag';
 import { Dialog } from '../components/feedback/Dialog';
-import { Discipline } from '../domain/models/types';
+import { Discipline, ProtocolStep } from '../domain/models/types';
+import { parseProtocolDraft } from '../features/intelligence/contracts';
 
 export const ProtocolsPage: React.FC = () => {
-  const { state, createProtocol } = useWorkspace();
+  const { state, createProtocol, showToast } = useWorkspace();
   const navigate = useNavigate();
   const [isNewOpen, setIsNewOpen] = useState(false);
+  const [isDraftOpen, setIsDraftOpen] = useState(false);
+
+  // Protocol creation form state
   const [title, setTitle] = useState('');
   const [discipline, setDiscipline] = useState<Discipline>('Physics');
   const [description, setDescription] = useState('');
   const [nominal, setNominal] = useState('220');
   const [requiredTrials, setRequiredTrials] = useState('3');
+  const [parsedSteps, setParsedSteps] = useState<ProtocolStep[] | null>(null);
+
+  // Draft extraction state
+  const [sourceDoc, setSourceDoc] = useState('');
+  const [draftJsonInput, setDraftJsonInput] = useState('');
+  const [draftError, setDraftError] = useState<string | null>(null);
 
   const handleCreate = () => {
     if (!title.trim()) return alert('Please enter a protocol title.');
+    const steps: ProtocolStep[] = parsedSteps && parsedSteps.length > 0 ? parsedSteps : [
+      { id: 'S1', text: `Record the nominal resistor value (${nominal} Ω).`, kind: 'resistor' },
+      { id: 'S2', text: 'Document instrument range and configuration.', kind: 'settings' },
+      { id: 'S3', text: `Record ${requiredTrials} paired voltage/current observations.`, kind: 'trials' },
+      { id: 'S4', text: 'Attach supporting experimental observations or evidence.', kind: 'evidence' },
+    ];
+
     const proto = createProtocol({
       title: title.trim(),
       discipline,
       version: '1.0',
       description: description.trim() || 'Laboratory experimental protocol specification.',
-      steps: [
-        { id: 'S1', text: `Record the nominal resistor value (${nominal} Ω).`, kind: 'resistor' },
-        { id: 'S2', text: 'Document instrument range and configuration.', kind: 'settings' },
-        { id: 'S3', text: `Record ${requiredTrials} paired voltage/current observations.`, kind: 'trials' },
-        { id: 'S4', text: 'Attach supporting experimental observations or evidence.', kind: 'evidence' },
-      ],
+      steps,
       requiredTrials: Number(requiredTrials) || 3,
       nominal: Number(nominal) || 220,
     });
     setIsNewOpen(false);
+    setParsedSteps(null);
     navigate(`/protocols/${proto.id}`);
+  };
+
+  const handleLoadSampleDraft = () => {
+    const sampleDoc = `PHYSICS 201: Verification of Ohm's Law in DC Circuits
+Students must measure the characteristic resistance of a 220 ohm test resistor.
+Step 1: Record the color-code nominal resistance of 220 ohm.
+Step 2: Note the DC power supply voltage limit and multimeter scale range.
+Step 3: Collect exactly 3 paired voltage and current readings across the resistor.
+Step 4: Attach bench instrument photographs as experimental evidence.`;
+
+    const sampleJson = JSON.stringify(
+      {
+        title: "Verification of Ohm's Law in DC Circuits",
+        description: "Standard undergraduate teaching-lab Ohm's law measurement protocol.",
+        steps: [
+          { text: "Record nominal resistor color-code resistance", kind: "resistor", sourceQuote: "nominal resistance of 220 ohm" },
+          { text: "Note power supply voltage limit and multimeter scale", kind: "settings", sourceQuote: "multimeter scale range" },
+          { text: "Collect paired voltage and current readings", kind: "trials", sourceQuote: "Collect exactly 3 paired voltage and current readings" },
+          { text: "Attach instrument photographs as evidence", kind: "evidence", sourceQuote: "Attach bench instrument photographs" },
+        ],
+        requiredTrials: { value: 3, sourceQuote: "Collect exactly 3 paired voltage and current readings" },
+        nominalResistanceOhm: { value: 220, sourceQuote: "220 ohm test resistor" },
+        tolerancePercent: null,
+        unresolved: [],
+      },
+      null,
+      2
+    );
+
+    setSourceDoc(sampleDoc);
+    setDraftJsonInput(sampleJson);
+    setDraftError(null);
+  };
+
+  const handleVerifyAndApplyDraft = () => {
+    setDraftError(null);
+    if (!sourceDoc.trim()) {
+      setDraftError('Please provide original source document text.');
+      return;
+    }
+    if (!draftJsonInput.trim()) {
+      setDraftError('Please provide model-generated JSON draft.');
+      return;
+    }
+
+    const res = parseProtocolDraft(draftJsonInput, sourceDoc);
+    if (!res.ok) {
+      setDraftError(res.error);
+      return;
+    }
+
+    const draft = res.value;
+    setTitle(draft.title);
+    setDescription(draft.description);
+    if (draft.nominalResistanceOhm) {
+      setNominal(String(draft.nominalResistanceOhm.value));
+    }
+    if (draft.requiredTrials) {
+      setRequiredTrials(String(draft.requiredTrials.value));
+    }
+
+    const steps: ProtocolStep[] = draft.steps.map((s, idx) => ({
+      id: `S${idx + 1}`,
+      text: s.text,
+      kind: s.kind,
+    }));
+    setParsedSteps(steps);
+
+    setIsDraftOpen(false);
+    setIsNewOpen(true);
+    showToast('Verified draft applied with verbatim quotations. Review before saving.');
   };
 
   return (
@@ -46,7 +130,11 @@ export const ProtocolsPage: React.FC = () => {
         </div>
 
         <div className="btns">
-          <button className="btn primary" onClick={() => setIsNewOpen(true)}>
+          <button className="btn ghost" onClick={() => setIsDraftOpen(true)}>
+            <FileText size={14} />
+            <span>Draft from text</span>
+          </button>
+          <button className="btn primary" onClick={() => { setParsedSteps(null); setIsNewOpen(true); }}>
             <Plus size={14} />
             <span>New protocol</span>
           </button>
@@ -173,6 +261,60 @@ export const ProtocolsPage: React.FC = () => {
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Purpose, safety guidelines, and scope..."
             rows={3}
+          />
+        </div>
+      </Dialog>
+
+      <Dialog
+        isOpen={isDraftOpen}
+        title="Draft Protocol from Document"
+        onClose={() => setIsDraftOpen(false)}
+        footer={
+          <>
+            <button className="btn ghost" onClick={handleLoadSampleDraft}>
+              Load sample syllabus
+            </button>
+            <button className="btn ghost" onClick={() => setIsDraftOpen(false)}>
+              Cancel
+            </button>
+            <button className="btn primary" onClick={handleVerifyAndApplyDraft}>
+              Verify quotes & use draft
+            </button>
+          </>
+        }
+      >
+        <p className="small muted" style={{ marginBottom: '12px' }}>
+          Draft only. Quotes must appear verbatim in the source document. No AI output can approve or activate a protocol without human review.
+        </p>
+
+        {draftError && (
+          <div className="callout" style={{ background: 'var(--error-bg)', borderColor: 'var(--error)', marginBottom: '12px' }}>
+            <p className="small" style={{ color: 'var(--error)', fontWeight: 500 }}>
+              Draft validation error: {draftError}
+            </p>
+          </div>
+        )}
+
+        <div className="field">
+          <label htmlFor="draft-source">Original laboratory source text</label>
+          <textarea
+            id="draft-source"
+            value={sourceDoc}
+            onChange={(e) => setSourceDoc(e.target.value)}
+            placeholder="Paste syllabus, protocol handbook, or laboratory instructions..."
+            rows={4}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="draft-json">Model-extracted protocol JSON draft</label>
+          <textarea
+            id="draft-json"
+            value={draftJsonInput}
+            onChange={(e) => setDraftJsonInput(e.target.value)}
+            placeholder='Paste JSON draft (with title, steps, sourceQuote fields)...'
+            rows={6}
+            style={{ fontFamily: 'monospace', fontSize: '11px' }}
           />
         </div>
       </Dialog>

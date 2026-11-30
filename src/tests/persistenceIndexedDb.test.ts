@@ -42,7 +42,8 @@ describe('Phase 3: Database & IndexedDB Persistence Suite', () => {
     const contentHash = await computeContentHash(imageBlob);
 
     await testDb.evidence.put({
-      id: 'E-TEST-001',
+      id: 'LT-001:E-TEST-001',
+      evidenceId: 'E-TEST-001',
       runId: 'LT-001',
       stepId: 'S4',
       filename: 'oscilloscope_capture.png',
@@ -52,7 +53,7 @@ describe('Phase 3: Database & IndexedDB Persistence Suite', () => {
       createdAt: new Date().toISOString(),
     });
 
-    const retrieved = await testDb.evidence.get('E-TEST-001');
+    const retrieved = await testDb.evidence.get('LT-001:E-TEST-001');
     expect(retrieved).toBeDefined();
     expect(retrieved?.filename).toBe('oscilloscope_capture.png');
     expect(retrieved?.mimeType).toBe('image/png');

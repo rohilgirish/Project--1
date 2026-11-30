@@ -2,16 +2,20 @@ import { LabTraceDatabase } from './database';
 import { WorkspaceState } from '../../domain/models/types';
 import { createSeedWorkspace } from '../../domain/models/seed';
 import { dataUrlToBlob, computeContentHash } from './blobUtils';
+import { WorkspaceStateSchema } from '../../domain/schemas/entitySchemas';
 
 const LEGACY_STORAGE_KEY = 'labtrace.workspace.v1';
+const CORRUPT_BACKUP_KEY = 'labtrace.workspace.v1.corrupt_backup';
 
 export class MigrationService {
   constructor(private db: LabTraceDatabase) {}
 
   /**
    * Performs an idempotent migration from localStorage to Dexie IndexedDB.
-   * If legacy data exists and has not been migrated, it is imported atomically.
-   * If database is fresh and has no records, it seeds from createSeedWorkspace().
+   * If legacy data exists and is valid, it is imported atomically into IndexedDB.
+   * If legacy data is corrupt or fails schema validation, IT FAILS CLOSED without overwriting
+   * and preserves the corrupt backup under a separate key.
+   * Only if NO legacy data exists at all does it seed from createSeedWorkspace().
    */
   public async ensureMigrated(): Promise<void> {
     const settings = await this.db.settings.get('app_settings');
@@ -22,19 +26,32 @@ export class MigrationService {
     let sourceWorkspace: WorkspaceState | null = null;
 
     if (typeof localStorage !== 'undefined') {
-      try {
-        const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
-        if (rawLegacy) {
-          const parsed = JSON.parse(rawLegacy);
-          if (parsed && Array.isArray(parsed.protocols) && Array.isArray(parsed.runs)) {
-            sourceWorkspace = parsed as WorkspaceState;
-          }
+      const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (rawLegacy !== null) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawLegacy);
+        } catch (jsonErr: any) {
+          // Preserve corrupt raw string and fail closed
+          localStorage.setItem(CORRUPT_BACKUP_KEY, rawLegacy);
+          throw new Error(
+            `Legacy workspace migration failed: Corrupt JSON syntax. Preserved raw backup under ${CORRUPT_BACKUP_KEY}. ${jsonErr?.message || jsonErr}`
+          );
         }
-      } catch (err) {
-        console.warn('Failed to parse legacy workspace from localStorage:', err);
+
+        const validation = WorkspaceStateSchema.safeParse(parsed);
+        if (!validation.success) {
+          localStorage.setItem(CORRUPT_BACKUP_KEY, rawLegacy);
+          throw new Error(
+            `Legacy workspace migration failed: Schema validation error: ${validation.error.message}. Preserved raw backup under ${CORRUPT_BACKUP_KEY}.`
+          );
+        }
+
+        sourceWorkspace = validation.data;
       }
     }
 
+    // Only seed if no legacy data was present
     if (!sourceWorkspace) {
       sourceWorkspace = createSeedWorkspace();
     }
@@ -44,12 +61,13 @@ export class MigrationService {
 
   /**
    * Imports a WorkspaceState structure into Dexie.
-   * Asynchronous hashing and blob conversions are precomputed before opening the write transaction.
+   * Uses globally unique scoped IDs (${runId}:${itemId}) to prevent collisions.
+   * Precomputes all hashes and Blobs before the write transaction.
    */
   public async importWorkspaceToDb(workspace: WorkspaceState, isInitialMigration: boolean = false): Promise<void> {
     const now = new Date().toISOString();
 
-    // 1. Precompute protocol hashes
+    // 1. Precompute protocol versions & hashes
     const preparedProtocols: Array<{
       protocol: any;
       version: any;
@@ -91,7 +109,7 @@ export class MigrationService {
       });
     }
 
-    // 2. Precompute runs, evidence blobs and hashes
+    // 2. Precompute runs, scoped measurements, scoped evidence, scoped findings, reviews
     const preparedRuns: Array<{
       run: any;
       revision: any;
@@ -122,13 +140,15 @@ export class MigrationService {
       };
       const contentHash = await computeContentHash(JSON.stringify(snapshot));
 
-      // Measurements
+      // Measurements: Scoped ID ${r.id}:${m.id}
       const measurements: any[] = [];
       if (Array.isArray(r.measurements)) {
         let trialIdx = 1;
         for (const m of r.measurements) {
+          const rawId = m.id || `m${trialIdx}`;
           measurements.push({
-            id: m.id || `m-${r.id}-${trialIdx}`,
+            id: `${r.id}:${rawId}`,
+            measurementId: rawId,
             runId: r.id,
             stepId: 'S3',
             trialNumber: trialIdx++,
@@ -139,24 +159,21 @@ export class MigrationService {
         }
       }
 
-      // Evidence Blobs & Hashes
+      // Evidence: Scoped ID ${r.id}:${ev.id}
       const evidenceList: any[] = [];
       if (Array.isArray(r.evidence)) {
         for (const ev of r.evidence) {
           let blob: Blob;
           if (ev.dataUrl) {
-            try {
-              blob = await dataUrlToBlob(ev.dataUrl);
-            } catch {
-              blob = new Blob([ev.text || ''], { type: ev.type || 'text/plain' });
-            }
+            blob = await dataUrlToBlob(ev.dataUrl);
           } else {
             blob = new Blob([ev.text || ''], { type: ev.type || 'text/plain' });
           }
 
           const evHash = await computeContentHash(blob);
           evidenceList.push({
-            id: ev.id,
+            id: `${r.id}:${ev.id}`,
+            evidenceId: ev.id,
             runId: r.id,
             stepId: ev.step || 'S4',
             filename: ev.name,
@@ -169,12 +186,13 @@ export class MigrationService {
         }
       }
 
-      // Findings
+      // Findings: Scoped ID ${r.id}:${f.id}
       const findingsList: any[] = [];
       if (Array.isArray(r.findings)) {
         for (const f of r.findings) {
           findingsList.push({
-            id: f.id,
+            id: `${r.id}:${f.id}`,
+            findingId: f.id,
             runId: r.id,
             requirementId: f.id,
             stepId: f.step,
@@ -182,6 +200,7 @@ export class MigrationService {
             title: f.title,
             detail: f.detail,
             status: f.status,
+            reviewNote: f.reviewNote || '', // Faithfully preserved
             source: f.source,
             evidenceIds: f.evidenceIds || [],
             createdAt: now,
@@ -189,12 +208,12 @@ export class MigrationService {
         }
       }
 
-      // Reviews
+      // Reviews: Scoped ID ${r.id}:${rev.id}
       const reviewsList: any[] = [];
       if (Array.isArray(r.reviews)) {
         for (const rev of r.reviews) {
           reviewsList.push({
-            id: rev.id,
+            id: `${r.id}:${rev.id}`,
             findingId: rev.findingId,
             runId: r.id,
             previousStatus: rev.oldStatus,
@@ -251,7 +270,7 @@ export class MigrationService {
       }
     }
 
-    // 4. Atomic transaction with pure, synchronous-like database writes
+    // 4. Atomic transaction with pure Dexie operations
     await this.db.transaction(
       'rw',
       [

@@ -61,6 +61,8 @@ export function initFirebaseSystem(config: FirebaseEnvironmentConfig): FirebaseS
     });
 
     let appCheck: AppCheck | null = null;
+    let appCheckError: string | undefined = undefined;
+
     if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
       try {
         if (import.meta.env.DEV) {
@@ -77,8 +79,9 @@ export function initFirebaseSystem(config: FirebaseEnvironmentConfig): FirebaseS
             isTokenAutoRefreshEnabled: true,
           });
         }
-      } catch (acErr) {
-        console.warn('App Check initialization note:', acErr);
+      } catch (acErr: any) {
+        appCheckError = acErr?.message || String(acErr);
+        console.warn('App Check initialization note:', appCheckError);
       }
     }
 
@@ -89,6 +92,7 @@ export function initFirebaseSystem(config: FirebaseEnvironmentConfig): FirebaseS
       appCheck,
       ai,
       status: 'INITIALIZED',
+      error: appCheckError,
       config,
     };
   } catch (err: any) {

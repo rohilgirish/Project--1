@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
+import { assessOhmTrial } from '../features/intelligence/verification';
+import { buildPassport, minimizePassport, Passport } from '../features/reports/passport';
+import { ReviewStatus } from '../features/review/reviewEngine';
 
 export const ReportsPage: React.FC = () => {
   const { state } = useWorkspace();
@@ -14,20 +17,75 @@ export const ReportsPage: React.FC = () => {
   const comp = run ? calculateCompleteness(run.checks) : null;
   const gaps = run ? run.checks.filter((c) => !c.ok) : [];
 
+  const passport = useMemo<Passport | null>(() => {
+    if (!run) return null;
+    try {
+      const nominal = protocol?.nominal ?? 220;
+      const trials = run.measurements.map((m) => {
+        const check = assessOhmTrial(m.v, m.i, nominal, 5);
+        const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;
+        return {
+          resistanceOhm,
+          consistency: check.status,
+        };
+      });
+
+      // Avoid broken references in passport
+      const evidenceSet = new Set(run.evidence.map((e) => e.id));
+      run.findings.forEach((f) => {
+        (f.evidenceIds || []).forEach((id) => evidenceSet.add(id));
+      });
+
+      return buildPassport({
+        runId: run.id,
+        runRevisionId: `${run.id}:rev_current`,
+        protocolVersionId: `${run.protocolId}:v${run.protocolVersion}`,
+        createdAt: run.created,
+        checks: run.checks.map((c) => ({ id: c.id, satisfied: c.ok })),
+        trials,
+        findings: run.findings.map((f) => ({
+          id: f.id,
+          status: (f.status || 'Open') as ReviewStatus,
+          evidenceIds: f.evidenceIds || [],
+        })),
+        evidenceIds: Array.from(evidenceSet),
+      });
+    } catch (err) {
+      console.warn('Could not construct strict passport:', err);
+      return null;
+    }
+  }, [run, protocol]);
+
   const handleExportJson = () => {
     if (!run) return;
-    const passport = {
-      specVersion: '2.0',
-      type: 'LabTrace_Reproducibility_Passport',
-      exportedAt: new Date().toISOString(),
-      disclaimer:
-        'This report describes recorded documentation completeness. It does not certify that the experiment was performed correctly or is reproducible.',
-      run,
-      protocol,
-      completeness: comp,
-    };
 
-    const blob = new Blob([JSON.stringify(passport, null, 2)], { type: 'application/json' });
+    let payload: any;
+    if (passport) {
+      const minimized = minimizePassport(passport);
+      payload = {
+        specVersion: '2.0',
+        type: 'LabTrace_Reproducibility_Passport',
+        exportedAt: new Date().toISOString(),
+        passport,
+        minimized,
+        run,
+        protocol,
+        completeness: comp,
+      };
+    } else {
+      payload = {
+        specVersion: '2.0',
+        type: 'LabTrace_Reproducibility_Passport',
+        exportedAt: new Date().toISOString(),
+        disclaimer:
+          'This report describes recorded documentation completeness. It does not certify that the experiment was performed correctly or is reproducible.',
+        run,
+        protocol,
+        completeness: comp,
+      };
+    }
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
