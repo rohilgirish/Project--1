@@ -3,6 +3,7 @@ import { WorkspaceState } from '../../domain/models/types';
 import { createSeedWorkspace, generateCatalogueProtocols } from '../../domain/models/seed';
 import { dataUrlToBlob, computeContentHash } from './blobUtils';
 import { WorkspaceStateSchema } from '../../domain/schemas/entitySchemas';
+import { labCases, evaluateCase } from '../../features/labCatalog/cases';
 
 const LEGACY_STORAGE_KEY = 'labtrace.workspace.v1';
 const CORRUPT_BACKUP_KEY = 'labtrace.workspace.v1.corrupt_backup';
@@ -83,6 +84,71 @@ export class MigrationService {
         }
       }
 
+      // Migrate any existing LocalStorage catalogue drafts into Dexie
+      if (typeof localStorage !== 'undefined') {
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith('labtrace.training.v1.')) {
+              const caseId = key.replace('labtrace.training.v1.', '');
+              const rawDraft = localStorage.getItem(key);
+              if (rawDraft) {
+                const draft = JSON.parse(rawDraft);
+                const existingRun = await this.db.runs.where('templateId').equals(caseId).first();
+                if (!existingRun && draft && Array.isArray(draft.trials)) {
+                  const labCase = labCases.find((c) => c.id === caseId);
+                  if (labCase) {
+                    const runId = `LT-DRAFT-${caseId}`;
+                    const protoId = `P-${caseId}`;
+                    const evalResults = draft.trials.map((t: string[]) => evaluateCase(labCase, t));
+                    const contentHash = await computeContentHash(JSON.stringify(draft.trials));
+                    const protoVersionId = `PV-${protoId}-v1.0`;
+                    await this.db.runs.put({
+                      id: runId,
+                      title: labCase.title,
+                      discipline: labCase.discipline,
+                      protocolId: protoId,
+                      protocolVersionId: protoVersionId,
+                      revisionNumber: 1,
+                      createdAt: now,
+                      updatedAt: now,
+                      status: 'Draft',
+                      resistor: '',
+                      settings: '',
+                      notes: draft.notes || labCase.note,
+                      templateId: caseId,
+                      formula: labCase.formula,
+                      target: labCase.target,
+                      tolerance: labCase.tolerance,
+                      toleranceKind: labCase.toleranceKind,
+                      unit: labCase.unit,
+                      fields: labCase.fields,
+                      trials: draft.trials,
+                      trialResults: evalResults,
+                      assumptions: [labCase.note],
+                    });
+                    await this.db.runRevisions.put({
+                      id: `RR-${runId}-rev1`,
+                      runId,
+                      revisionNumber: 1,
+                      contentHash,
+                      createdAt: now,
+                      snapshot: {
+                        id: runId,
+                        templateId: caseId,
+                        trials: draft.trials,
+                      },
+                    });
+                  }
+                }
+              }
+            }
+          }
+        } catch {
+          // Non-blocking draft migration
+        }
+      }
+
       await this.db.settings.put({
         ...settings,
         schemaVersion: 2,
@@ -122,6 +188,68 @@ export class MigrationService {
     // Only seed if no legacy data was present
     if (!sourceWorkspace) {
       sourceWorkspace = createSeedWorkspace();
+    } else {
+      // If legacy workspace is being migrated from V1, ensure all 100 multidisciplinary protocols exist
+      const existingIds = new Set(sourceWorkspace.protocols.map((p) => p.id));
+      const catalogueProtocols = generateCatalogueProtocols();
+      for (const p of catalogueProtocols) {
+        if (!existingIds.has(p.id)) {
+          sourceWorkspace.protocols.push(p);
+        }
+      }
+    }
+
+    // Also migrate any existing LocalStorage catalogue drafts into initial workspace
+    if (typeof localStorage !== 'undefined') {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('labtrace.training.v1.')) {
+            const caseId = key.replace('labtrace.training.v1.', '');
+            const rawDraft = localStorage.getItem(key);
+            if (rawDraft && sourceWorkspace) {
+              const draft = JSON.parse(rawDraft);
+              if (draft && Array.isArray(draft.trials) && !sourceWorkspace.runs.some((r) => r.templateId === caseId)) {
+                const labCase = labCases.find((c) => c.id === caseId);
+                if (labCase) {
+                  const runId = `LT-DRAFT-${caseId}`;
+                  const protoId = `P-${caseId}`;
+                  const evalResults = draft.trials.map((t: string[]) => evaluateCase(labCase, t));
+                  sourceWorkspace.runs.push({
+                    id: runId,
+                    title: labCase.title,
+                    discipline: labCase.discipline,
+                    protocolId: protoId,
+                    protocolVersion: '1.0',
+                    created: now,
+                    updated: now,
+                    date: now,
+                    status: 'Draft',
+                    measurements: [],
+                    evidence: [],
+                    findings: [],
+                    reviews: [],
+                    notes: draft.notes || labCase.note,
+                    checks: [],
+                    templateId: caseId,
+                    formula: labCase.formula,
+                    target: labCase.target,
+                    tolerance: labCase.tolerance,
+                    toleranceKind: labCase.toleranceKind,
+                    unit: labCase.unit,
+                    fields: labCase.fields,
+                    trials: draft.trials,
+                    trialResults: evalResults,
+                    assumptions: labCase.note,
+                  } as any);
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-blocking draft migration
+      }
     }
 
     await this.importWorkspaceToDb(sourceWorkspace, true);

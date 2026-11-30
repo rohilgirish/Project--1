@@ -33,6 +33,7 @@ interface WorkspaceContextType {
   // Run Actions
   getRun: (id: string) => ExperimentRun | undefined;
   getRunByTemplateId: (templateId: string) => ExperimentRun | undefined;
+  getRunsByTemplateId: (templateId: string) => ExperimentRun[];
   getProtocol: (id: string) => Protocol | undefined;
   createRun: (title: string, protocolId: string, templateId?: string) => ExperimentRun;
   syncCaseDraft: (
@@ -183,6 +184,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [state.runs]
   );
 
+  const getRunsByTemplateId = useCallback(
+    (templateId: string) =>
+      state.runs.filter(
+        (r) =>
+          r.templateId === templateId ||
+          r.protocolId === `P-${templateId}` ||
+          (templateId === 'LAB-001' && r.id === 'LT-001')
+      ),
+    [state.runs]
+  );
+
   const getProtocol = useCallback(
     (id: string) => state.protocols.find((p) => p.id === id),
     [state.protocols]
@@ -198,7 +210,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const matchedCase = effectiveTemplateId
         ? labCases.find((c) => c.id === effectiveTemplateId)
         : undefined;
-      const newId = `LT-${String(state.runs.length + 1).padStart(3, '0')}`;
+      const existingNums = state.runs
+        .map((r) => {
+          const match = r.id.match(/\d+/);
+          return match ? parseInt(match[0], 10) : 0;
+        })
+        .filter((n) => n > 0);
+      const nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : state.runs.length + 1;
+      const newId = `LT-${String(nextNum).padStart(3, '0')}`;
       const now = new Date().toISOString();
 
       const newRun: ExperimentRun = {
@@ -736,6 +755,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       showToast,
       getRun,
       getRunByTemplateId,
+      getRunsByTemplateId,
       getProtocol,
       createRun,
       syncCaseDraft,
@@ -767,6 +787,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       showToast,
       getRun,
       getRunByTemplateId,
+      getRunsByTemplateId,
       getProtocol,
       createRun,
       syncCaseDraft,
