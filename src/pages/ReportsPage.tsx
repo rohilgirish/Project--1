@@ -1,6 +1,6 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { useSavedRevision } from '../features/reports/useSavedRevision';
+import { useSavedRevisionStatus } from '../features/reports/useSavedRevision';
 import { Download, Printer, Sparkles, AlertTriangle, ShieldCheck, Plus } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
@@ -17,11 +17,20 @@ import { labCases, evaluateCase, type LabCase } from '../features/labCatalog/cas
 
 export const ReportsPage: React.FC = () => {
   const { state, firebase, showToast, saveStatus, isHydrating, loadMultidisciplinaryDemoRuns } = useWorkspace();
-  const defaultRunId = state.runs.find((r) => !['LT-001', 'LT-002'].includes(r.id))?.id || state.runs[0]?.id || '';
-  const [selectedRunId, setSelectedRunId] = useState(defaultRunId);
+  const initialRunId = state.runs.find((r) => !['LT-001', 'LT-002'].includes(r.id))?.id || state.runs[0]?.id || '';
+  const [selectedRunId, setSelectedRunId] = useState(initialRunId);
   const [selectedDiscipline, setSelectedDiscipline] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
-  const activeRunId = selectedRunId || defaultRunId;
+
+  const handleDisciplineChange = (nextDisc: string) => {
+    setSelectedDiscipline(nextDisc);
+    if (nextDisc && selectedTemplateId) {
+      const tpl = labCases.find((c) => c.id === selectedTemplateId);
+      if (tpl && tpl.discipline !== nextDisc) {
+        setSelectedTemplateId('');
+      }
+    }
+  };
 
   const disciplineOptions = useMemo(
     () => getDisciplineFilterOptions(state.runs.map((r) => r.discipline || '').filter(Boolean)),
@@ -71,21 +80,20 @@ export const ReportsPage: React.FC = () => {
   }, [selectedDiscipline, state.runs]);
 
   useEffect(() => {
-    if (selectedTemplateId) {
-      const matching = filteredRuns.find((r) => r.templateId === selectedTemplateId);
-      if (matching) {
-        setSelectedRunId(matching.id);
-      } else {
-        setSelectedRunId('');
-      }
-    } else if (filteredRuns.length > 0 && !filteredRuns.some((r) => r.id === activeRunId)) {
-      setSelectedRunId(filteredRuns[0].id);
+    if (filteredRuns.length === 0) {
+      if (selectedRunId !== '') setSelectedRunId('');
+      return;
     }
-  }, [selectedTemplateId, selectedDiscipline, filteredRuns]);
+    if (selectedRunId && filteredRuns.some((r) => r.id === selectedRunId)) {
+      return;
+    }
+    setSelectedRunId(filteredRuns[0].id);
+  }, [filteredRuns, selectedRunId]);
 
-  const run = state.runs.find((r) => r.id === activeRunId);
+  const run = filteredRuns.find((r) => r.id === selectedRunId);
   const protocol = run ? run.protocolSnapshot || state.protocols.find((p) => p.id === run.protocolId) : undefined;
-  const savedRevision = useSavedRevision(run, !isHydrating && (saveStatus === 'saved' || saveStatus === 'idle'));
+  const revisionCheck = useSavedRevisionStatus(run, isHydrating, saveStatus);
+  const savedRevision = revisionCheck.revision;
   const comp = run ? calculateCompleteness(run.checks) : null;
   const gaps = run ? run.checks.filter((c) => !c.ok) : [];
 
@@ -95,10 +103,27 @@ export const ReportsPage: React.FC = () => {
     return cid ? labCases.find((c) => c.id === cid) : undefined;
   }, [run, protocol]);
 
-  // Cloud narrative state
-  const [narrativeRecord, setNarrativeRecord] = useState<{ revisionId: string; text: string; source: string } | null>(null);
-  const cloudNarrative = narrativeRecord?.revisionId === savedRevision?.id ? narrativeRecord?.text ?? null : null;
-  useEffect(() => { consentGate.revoke(); setConsentPreview(null); setNarrativeError(null); }, [savedRevision?.id]);
+  // Cloud narrative state & async context isolation
+  const [narrativeRecord, setNarrativeRecord] = useState<{ runId: string; revisionId: string; text: string; source: string } | null>(null);
+  const cloudNarrative =
+    run && savedRevision && narrativeRecord?.runId === run.id && narrativeRecord?.revisionId === savedRevision.id
+      ? narrativeRecord.text
+      : null;
+  const activeNarrativeContextRef = useRef<{ runId: string; revisionId: string }>({
+    runId: run?.id || '',
+    revisionId: savedRevision?.id || '',
+  });
+  activeNarrativeContextRef.current = {
+    runId: run?.id || '',
+    revisionId: savedRevision?.id || '',
+  };
+
+  useEffect(() => {
+    consentGate.revoke();
+    setConsentPreview(null);
+    setNarrativeError(null);
+    setIsNarrativeLoading(false);
+  }, [run?.id, savedRevision?.id, selectedTemplateId, selectedDiscipline]);
   const [isNarrativeLoading, setIsNarrativeLoading] = useState(false);
   const [narrativeError, setNarrativeError] = useState<string | null>(null);
   const [consentPreview, setConsentPreview] = useState<{
@@ -196,10 +221,12 @@ export const ReportsPage: React.FC = () => {
   }, [run, protocol, brokenEvidenceRefs, savedRevision]);
 
   const handleOpenNarrativeConsent = async () => {
-    if (!passport || !run) {
+    if (!passport || !run || !savedRevision) {
       showToast('Strict passport must be valid before requesting cloud narrative.');
       return;
     }
+    const targetRunId = run.id;
+    const targetRevisionId = savedRevision.id;
     setNarrativeError(null);
 
     try {
@@ -212,27 +239,38 @@ export const ReportsPage: React.FC = () => {
         exactRequest
       );
 
+      if (
+        activeNarrativeContextRef.current.runId !== targetRunId ||
+        activeNarrativeContextRef.current.revisionId !== targetRevisionId
+      ) {
+        consentGate.revoke();
+        return;
+      }
+
       setConsentPreview({
         preview: prep.preview,
         approve: prep.approve,
         narrativePrompt,
-        revisionId: passport.runRevisionId,
+        revisionId: targetRevisionId,
       });
     } catch (err: any) {
-      setNarrativeError(`Consent preparation error: ${err?.message || err}`);
+      if (activeNarrativeContextRef.current.runId === targetRunId) {
+        setNarrativeError(`Consent preparation error: ${err?.message || err}`);
+      }
     }
   };
 
   const handleApproveAndGenerateNarrative = async () => {
-    if (!consentPreview || !run || consentPreview.revisionId !== savedRevision?.id) {
+    if (!consentPreview || !run || !savedRevision || consentPreview.revisionId !== savedRevision.id) {
       setNarrativeError('Run context or revision changed. Please re-verify consent for the active experiment.');
       return;
     }
+    const targetRunId = run.id;
+    const targetRevisionId = savedRevision.id;
     setIsNarrativeLoading(true);
     setNarrativeError(null);
 
     try {
-      // User gesture single-use approval grant
       const grant = consentPreview.approve();
 
       const res = await executeInference(
@@ -243,17 +281,33 @@ export const ReportsPage: React.FC = () => {
         'approved_sanitized_summary'
       );
 
+      if (
+        activeNarrativeContextRef.current.runId !== targetRunId ||
+        activeNarrativeContextRef.current.revisionId !== targetRevisionId
+      ) {
+        return;
+      }
+
       if (res.success) {
-        setNarrativeRecord({ revisionId: consentPreview.revisionId, text: res.sanitizedText, source: res.source });
+        setNarrativeRecord({
+          runId: targetRunId,
+          revisionId: targetRevisionId,
+          text: res.sanitizedText,
+          source: res.source,
+        });
         showToast(res.source === 'in_cloud' ? 'Cloud documentation narrative generated.' : 'Narrative generated; inference source unverified.');
         setConsentPreview(null);
       } else {
         setNarrativeError(`Cloud generation failed: ${res.error}`);
       }
     } catch (err: any) {
-      setNarrativeError(`Execution error: ${err?.message || err}`);
+      if (activeNarrativeContextRef.current.runId === targetRunId) {
+        setNarrativeError(`Execution error: ${err?.message || err}`);
+      }
     } finally {
-      setIsNarrativeLoading(false);
+      if (activeNarrativeContextRef.current.runId === targetRunId) {
+        setIsNarrativeLoading(false);
+      }
     }
   };
 
@@ -346,7 +400,7 @@ export const ReportsPage: React.FC = () => {
           <select
             id="reports-discipline-filter"
             value={selectedDiscipline}
-            onChange={(e) => setSelectedDiscipline(e.target.value)}
+            onChange={(e) => handleDisciplineChange(e.target.value)}
             style={{ fontSize: '13px' }}
           >
             <option value="">All Disciplines ({disciplineOptions.length})</option>
@@ -405,6 +459,17 @@ export const ReportsPage: React.FC = () => {
               <Plus size={14} />
               <span>{selectedTemplateId ? `Create Run for ${selectedTemplateId}` : 'Browse 100 Experiment Templates'}</span>
             </Link>
+            {(selectedTemplateId || selectedDiscipline) && (
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  setSelectedDiscipline('');
+                  setSelectedTemplateId('');
+                }}
+              >
+                <span>Show All Experiments</span>
+              </button>
+            )}
             <button
               className="btn ghost"
               onClick={() => {
@@ -416,7 +481,7 @@ export const ReportsPage: React.FC = () => {
                 }
               }}
             >
-              <span>Load Synthetic Multidisciplinary Demo Runs</span>
+              <span>Load Synthetic Demo Workspace</span>
             </button>
           </div>
         </div>
@@ -434,7 +499,22 @@ export const ReportsPage: React.FC = () => {
         </div>
       )}
 
-      {run && !savedRevision && <div className="callout warn">Saved revision not verified. This is a draft; save or reload the run before generating a strict passport.</div>}
+      {run && revisionCheck.status !== 'verified' && (
+        <div className="callout warn" role="status">
+          <strong>
+            {revisionCheck.status === 'hydrating'
+              ? 'Loading revision:'
+              : revisionCheck.status === 'saving'
+              ? 'Saving revision:'
+              : revisionCheck.status === 'legacy_missing'
+              ? 'Legacy record missing saved revision:'
+              : revisionCheck.status === 'integrity_mismatch'
+              ? 'Revision integrity mismatch:'
+              : 'Saved revision not verified:'}
+          </strong>{' '}
+          {revisionCheck.message}
+        </div>
+      )}
       {run && (
         <div className="report">
           <div className="eyebrow" style={{ color: 'var(--green)', marginBottom: '4px' }}>

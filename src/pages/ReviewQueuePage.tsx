@@ -1,11 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, X, Filter } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { Tag } from '../components/feedback/Tag';
 import { Dialog } from '../components/feedback/Dialog';
+import { SearchableSelect, SearchableOption } from '../components/feedback/SearchableSelect';
 import { Finding, FindingStatus, getDisciplineFilterOptions } from '../domain/models/types';
 import { ReviewAction } from '../features/review/reviewEngine';
+import { labCases } from '../features/labCatalog/cases';
 
 interface QueueItem {
   runId: string;
@@ -25,10 +27,11 @@ interface QueueItem {
 }
 
 export const ReviewQueuePage: React.FC = () => {
-  const { state, applyReviewAction, showToast } = useWorkspace();
+  const { state, applyReviewAction, loadMultidisciplinaryDemoRuns, showToast } = useWorkspace();
 
   const [search, setSearch] = useState('');
   const [selectedDiscipline, setSelectedDiscipline] = useState('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [selectedRunId, setSelectedRunId] = useState('');
 
@@ -98,14 +101,84 @@ export const ReviewQueuePage: React.FC = () => {
     () => getDisciplineFilterOptions(queueItems.map((q) => q.discipline)),
     [queueItems]
   );
+
+  useEffect(() => {
+    if (!selectedTemplateId || !selectedDiscipline) return;
+    const match = labCases.find((c) => c.id === selectedTemplateId);
+    if (match && match.discipline !== selectedDiscipline) {
+      setSelectedTemplateId('');
+    }
+  }, [selectedDiscipline, selectedTemplateId]);
+
+  const templateOptions: SearchableOption[] = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of queueItems) {
+      if (item.templateId) {
+        counts.set(item.templateId, (counts.get(item.templateId) || 0) + 1);
+      }
+    }
+    const matchingCases = selectedDiscipline
+      ? labCases.filter((c) => c.discipline === selectedDiscipline)
+      : labCases;
+    return [
+      {
+        value: '',
+        label: `All ${matchingCases.length} templates`,
+        sublabel: selectedDiscipline || 'All 9 disciplines',
+      },
+      ...matchingCases.map((c) => ({
+        value: c.id,
+        label: `${c.id} · ${c.title}`,
+        sublabel: `${c.discipline} · ${counts.get(c.id) || 0} findings`,
+        keywords: `${c.id} ${c.title} ${c.discipline}`,
+      })),
+    ];
+  }, [queueItems, selectedDiscipline]);
+
   const uniqueRuns = useMemo(() => {
-    return state.runs.map((r) => ({ id: r.id, title: r.title }));
-  }, [state.runs]);
+    return state.runs
+      .filter((r) => {
+        const proto = r.protocolSnapshot || state.protocols.find((p) => p.id === r.protocolId);
+        const discipline = r.discipline || proto?.discipline || 'Physics';
+        if (selectedDiscipline && discipline !== selectedDiscipline) return false;
+        if (selectedTemplateId && r.templateId !== selectedTemplateId) return false;
+        return true;
+      })
+      .map((r) => ({
+        id: r.id,
+        title: r.title,
+        templateId: r.templateId,
+        findingCount: queueItems.filter((q) => q.runId === r.id).length,
+      }));
+  }, [state.runs, state.protocols, queueItems, selectedDiscipline, selectedTemplateId]);
+
+  useEffect(() => {
+    if (selectedRunId && !uniqueRuns.some((r) => r.id === selectedRunId)) {
+      setSelectedRunId('');
+    }
+  }, [selectedRunId, uniqueRuns]);
+
+  const runOptions: SearchableOption[] = useMemo(() => {
+    return [
+      {
+        value: '',
+        label: `All Runs (${uniqueRuns.length})`,
+        sublabel: 'Filter by specific saved run',
+      },
+      ...uniqueRuns.map((r) => ({
+        value: r.id,
+        label: `${r.id}: ${r.title}`,
+        sublabel: `${r.templateId ? `${r.templateId} · ` : ''}${r.findingCount} findings`,
+        keywords: `${r.id} ${r.title} ${r.templateId || ''}`,
+      })),
+    ];
+  }, [uniqueRuns]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return queueItems.filter((item) => {
       if (selectedDiscipline && item.discipline !== selectedDiscipline) return false;
+      if (selectedTemplateId && item.templateId !== selectedTemplateId) return false;
       if (selectedRunId && item.runId !== selectedRunId) return false;
       if (selectedStatus !== 'all' && item.status !== selectedStatus) return false;
 
@@ -120,7 +193,16 @@ export const ReviewQueuePage: React.FC = () => {
         item.discipline.toLowerCase().includes(q)
       );
     });
-  }, [queueItems, search, selectedDiscipline, selectedRunId, selectedStatus]);
+  }, [queueItems, search, selectedDiscipline, selectedTemplateId, selectedRunId, selectedStatus]);
+
+  const handleLoadDemoWorkspace = () => {
+    const created = loadMultidisciplinaryDemoRuns();
+    showToast(
+      created.length > 0
+        ? `Loaded ${created.length} multidisciplinary synthetic runs across all 9 disciplines.`
+        : 'All 9 discipline synthetic demo runs are already loaded.'
+    );
+  };
 
   // Counts
   const openCount = queueItems.filter((q) => q.status === 'Open' || q.status === 'Pending verification').length;
@@ -163,6 +245,11 @@ export const ReviewQueuePage: React.FC = () => {
           <p>
             Audit, confirm, correct, and resolve discrepancies and documentation gaps across all experimental runs.
           </p>
+        </div>
+        <div className="page-actions">
+          <button type="button" className="btn" onClick={handleLoadDemoWorkspace}>
+            Load Synthetic Demo Workspace
+          </button>
         </div>
       </div>
 
@@ -248,36 +335,42 @@ export const ReviewQueuePage: React.FC = () => {
           </select>
 
           {/* Discipline Filter */}
-          {uniqueDisciplines.length > 0 && (
-            <select
-              value={selectedDiscipline}
-              onChange={(e) => setSelectedDiscipline(e.target.value)}
-              style={{ fontSize: '13px', padding: '6px 10px', borderRadius: 'var(--radius)' }}
-            >
-              <option value="">All Disciplines</option>
-              {uniqueDisciplines.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            aria-label="Filter review queue by discipline"
+            value={selectedDiscipline}
+            onChange={(e) => setSelectedDiscipline(e.target.value)}
+            style={{ fontSize: '13px', padding: '6px 10px', borderRadius: 'var(--radius)' }}
+          >
+            <option value="">All Disciplines</option>
+            {uniqueDisciplines.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+
+          {/* Template Filter (all 100 templates) */}
+          <SearchableSelect
+            ariaLabel="Filter review queue by experiment template"
+            options={templateOptions}
+            value={selectedTemplateId}
+            onChange={setSelectedTemplateId}
+            placeholder="All 100 templates"
+            searchPlaceholder="Search LAB-001..LAB-100..."
+            minWidth="230px"
+          />
 
           {/* Run Filter */}
-          {uniqueRuns.length > 0 && (
-            <select
-              value={selectedRunId}
-              onChange={(e) => setSelectedRunId(e.target.value)}
-              style={{ fontSize: '13px', padding: '6px 10px', borderRadius: 'var(--radius)' }}
-            >
-              <option value="">All Runs</option>
-              {uniqueRuns.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.id}: {r.title.length > 25 ? r.title.slice(0, 25) + '…' : r.title}
-                </option>
-              ))}
-            </select>
-          )}
+          <SearchableSelect
+            ariaLabel="Filter review queue by saved run"
+            options={runOptions}
+            value={selectedRunId}
+            onChange={setSelectedRunId}
+            placeholder={`All Runs (${uniqueRuns.length})`}
+            searchPlaceholder="Search run ID or title..."
+            emptyText="No runs match the active discipline/template filter"
+            minWidth="220px"
+          />
         </div>
       </div>
 
@@ -285,11 +378,39 @@ export const ReviewQueuePage: React.FC = () => {
       <div className="section">
         {filteredItems.length === 0 ? (
           <div className="callout" style={{ background: 'var(--selected)', borderColor: 'var(--green)' }}>
-            <p style={{ color: 'var(--green-dark)', fontWeight: 500 }}>
+            <p style={{ color: 'var(--green-dark)', fontWeight: 500, margin: '0 0 12px' }}>
               {queueItems.length === 0
                 ? 'Review queue is clear. All experimental runs meet their protocol requirements.'
-                : 'No review queue items match the current search or status filters.'}
+                : selectedTemplateId
+                  ? `No review queue items for ${selectedTemplateId} under the current filters.`
+                  : 'No review queue items match the current search or status filters.'}
             </p>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <Link
+                to={selectedTemplateId ? `/experiments/${selectedTemplateId}` : '/experiments'}
+                className="btn primary"
+              >
+                {selectedTemplateId ? `Open ${selectedTemplateId} Experiment` : 'Browse All 100 Experiments'}
+              </Link>
+              {(selectedDiscipline || selectedTemplateId || selectedRunId || selectedStatus !== 'all' || search) && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setSearch('');
+                    setSelectedDiscipline('');
+                    setSelectedTemplateId('');
+                    setSelectedRunId('');
+                    setSelectedStatus('all');
+                  }}
+                >
+                  Reset Filters
+                </button>
+              )}
+              <button type="button" className="btn" onClick={handleLoadDemoWorkspace}>
+                Load Synthetic Demo Workspace
+              </button>
+            </div>
           </div>
         ) : (
           <div className="table-wrap">

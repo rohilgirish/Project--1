@@ -6,6 +6,7 @@ import {
   EvidenceItem,
   Finding,
   AuditLog,
+  SCIENTIFIC_DISCIPLINES,
 } from '../domain/models/types';
 import { IndexedDbAdapter } from '../services/persistence/indexedDbAdapter';
 import { runDeterministicChecks, generateRunFindings } from '../domain/validation/deterministicRules';
@@ -825,6 +826,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : state.runs.length + 1;
     const now = new Date().toISOString();
 
+    const preferredCases: Record<string, string> = {
+      'Physics & Optical Sciences': 'LAB-001',
+      'Chemistry & Analytical Sciences': 'LAB-072',
+      'Electronics & Electrical Engineering': 'LAB-014',
+      'Materials Science & Characterization': 'LAB-027',
+      'Biomedical Engineering & Instrumentation': 'LAB-081',
+    };
+
     const specs: Array<{ caseId: string; titleSuffix: string; notes: string; trialsOverride?: string[][] }> = [
       {
         caseId: 'LAB-045',
@@ -841,22 +850,34 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ['0.15', '12', '0.3', '6'],
         ],
       },
-      {
-        caseId: 'LAB-072',
-        titleSuffix: 'Synthetic Demo',
-        notes: 'Synthetic demonstration run (Chemistry & Analytical Sciences). Baseline peak widths recorded.',
-      },
-      {
-        caseId: 'LAB-081',
-        titleSuffix: 'Synthetic Demo',
-        notes: 'Synthetic demonstration run (Biomedical Engineering). Non-clinical synthetic simulator RR-interval error.',
-      },
     ];
+
+    for (const d of SCIENTIFIC_DISCIPLINES) {
+      if (d === 'Mechanical & Thermal Engineering') continue;
+      const prefId = preferredCases[d];
+      const match =
+        (prefId ? labCases.find((c) => c.id === prefId) : undefined) ||
+        labCases.find((c) => c.discipline === d);
+      if (match) {
+        specs.push({
+          caseId: match.id,
+          titleSuffix: 'Synthetic Demo',
+          notes: `Synthetic demonstration record (${d}). Illustrative training observations only.`,
+        });
+      }
+    }
 
     const createdRuns: ExperimentRun[] = [];
     for (const spec of specs) {
       const c = labCases.find((item) => item.id === spec.caseId);
       if (!c) continue;
+      const expectedTitle = `${c.title} (${spec.titleSuffix})`;
+      // Idempotency check: skip if this synthetic demo run already exists in workspace
+      const alreadyExists = state.runs.some(
+        (r) => r.templateId === c.id && r.title === expectedTitle
+      );
+      if (alreadyExists) continue;
+
       const protoId = `P-${c.id}`;
       const proto = getProtocol(protoId) || getProtocol('P-001');
       const newId = `LT-${String(nextNum++).padStart(3, '0')}`;
@@ -867,7 +888,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         protocolId: proto?.id || protoId,
         protocolVersion: proto?.version || '1.0',
         protocolSnapshot: proto,
-        title: `${c.title} (${spec.titleSuffix})`,
+        title: expectedTitle,
         created: now,
         updated: now,
         status: 'Draft',
@@ -911,7 +932,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ...state,
         runs: [...createdRuns, ...state.runs],
       });
-      showToast(`Added ${createdRuns.length} synthetic multidisciplinary demo runs.`);
+      showToast(`Added ${createdRuns.length} synthetic multidisciplinary demo runs across 9 disciplines.`);
+    } else {
+      showToast('Synthetic multidisciplinary demo workspace is already loaded.');
     }
     return createdRuns;
   }, [isHydrating, state, getProtocol, persist, showToast]);

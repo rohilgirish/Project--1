@@ -6,24 +6,80 @@ import { compareScientificRuns } from '../domain/calculations/scientificComparis
 import { MathFormula } from '../components/scientific/MathFormula';
 import { Tag } from '../components/feedback/Tag';
 import { SearchableSelect } from '../components/feedback/SearchableSelect';
+import { labCases } from '../features/labCatalog/cases';
 
 export const CompareRunsPage: React.FC = () => {
   const { state, loadMultidisciplinaryDemoRuns } = useWorkspace();
-  const defaultA = state.runs[0]?.id || '';
-  const defaultB = state.runs[1]?.id || defaultA;
-  const [runAId, setRunAId] = useState(defaultA);
-  const [runBId, setRunBId] = useState(defaultB);
+  const initialA = state.runs[0]?.id || '';
+  const initialB = state.runs.find((r) => r.id !== initialA)?.id || '';
+  const [templateAId, setTemplateAId] = useState('');
+  const [templateBId, setTemplateBId] = useState('');
+  const [runAId, setRunAId] = useState(initialA);
+  const [runBId, setRunBId] = useState(initialB);
   const [onlyCompatibleB, setOnlyCompatibleB] = useState(false);
 
-  const runA = state.runs.find((r) => r.id === runAId) || state.runs[0];
-  const runB = state.runs.find((r) => r.id === runBId) || state.runs[1] || state.runs[0];
+  const templateOptions = useMemo(() => {
+    const sorted = [...labCases].sort((a, b) => a.title.localeCompare(b.title));
+    return [
+      { value: '', label: `All Templates (${sorted.length})`, sublabel: 'Show saved runs across all templates' },
+      ...sorted.map((c) => {
+        const count = state.runs.filter((r) => r.templateId === c.id).length;
+        return {
+          value: c.id,
+          label: `${c.id} · ${c.title}`,
+          sublabel: `${c.discipline} · ${count} saved ${count === 1 ? 'run' : 'runs'}`,
+          keywords: `${c.id} ${c.title} ${c.discipline}`,
+        };
+      }),
+    ];
+  }, [state.runs]);
 
+  const validRunsA = useMemo(() => {
+    return state.runs.filter((r) => !templateAId || r.templateId === templateAId);
+  }, [state.runs, templateAId]);
+
+  useEffect(() => {
+    if (validRunsA.length === 0) {
+      if (runAId !== '') setRunAId('');
+      return;
+    }
+    if (!validRunsA.some((r) => r.id === runAId)) {
+      setRunAId(validRunsA[0].id);
+    }
+  }, [validRunsA, runAId]);
+
+  const runA = validRunsA.find((r) => r.id === runAId);
   const protoA = runA?.protocolSnapshot || state.protocols.find((p) => p.id === runA?.protocolId);
+
+  const validRunsB = useMemo(() => {
+    return state.runs.filter((r) => {
+      if (templateBId && r.templateId !== templateBId) return false;
+      if (runA && r.id === runA.id) return false;
+      if (onlyCompatibleB) {
+        if (!runA) return false;
+        const pB = r.protocolSnapshot || state.protocols.find((pr) => pr.id === r.protocolId);
+        return compareScientificRuns(runA, r, protoA, pB).isCompatibleQuantity;
+      }
+      return true;
+    });
+  }, [state.runs, state.protocols, templateBId, onlyCompatibleB, runA, protoA]);
+
+  useEffect(() => {
+    if (validRunsB.length === 0) {
+      if (runBId !== '') setRunBId('');
+      return;
+    }
+    if (!validRunsB.some((r) => r.id === runBId)) {
+      setRunBId(validRunsB[0].id);
+    }
+  }, [validRunsB, runBId]);
+
+  const runB = validRunsB.find((r) => r.id === runBId);
   const protoB = runB?.protocolSnapshot || state.protocols.find((p) => p.id === runB?.protocolId);
 
   const runAOptions = useMemo(
     () =>
-      state.runs.map((r) => {
+      validRunsA.map((r) => {
         const p = r.protocolSnapshot || state.protocols.find((pr) => pr.id === r.protocolId);
         const disc = r.discipline || p?.discipline || 'Physics';
         return {
@@ -33,18 +89,12 @@ export const CompareRunsPage: React.FC = () => {
           keywords: `${r.id} ${r.title} ${disc} ${r.templateId || ''}`,
         };
       }),
-    [state.runs, state.protocols]
+    [validRunsA, state.protocols]
   );
 
-  const runBOptions = useMemo(() => {
-    return state.runs
-      .filter((r) => {
-        if (!onlyCompatibleB || !runA) return true;
-        if (r.id === runA.id) return false;
-        const pB = r.protocolSnapshot || state.protocols.find((pr) => pr.id === r.protocolId);
-        return compareScientificRuns(runA, r, protoA, pB).isCompatibleQuantity;
-      })
-      .map((r) => {
+  const runBOptions = useMemo(
+    () =>
+      validRunsB.map((r) => {
         const p = r.protocolSnapshot || state.protocols.find((pr) => pr.id === r.protocolId);
         const disc = r.discipline || p?.discipline || 'Physics';
         return {
@@ -53,14 +103,9 @@ export const CompareRunsPage: React.FC = () => {
           sublabel: `${disc} · v${r.protocolVersion}${r.templateId ? ` · ${r.templateId}` : ''}`,
           keywords: `${r.id} ${r.title} ${disc} ${r.templateId || ''}`,
         };
-      });
-  }, [state.runs, state.protocols, onlyCompatibleB, runA, protoA]);
-
-  useEffect(() => {
-    if (runBOptions.length > 0 && !runBOptions.some((o) => o.value === runBId)) {
-      setRunBId(runBOptions[0].value);
-    }
-  }, [runBOptions, runBId]);
+      }),
+    [validRunsB, state.protocols]
+  );
 
   const comparison = useMemo(() => {
     if (!runA || !runB) return null;
@@ -114,33 +159,62 @@ export const CompareRunsPage: React.FC = () => {
           </div>
         ) : null}
 
-        {/* Run Selector Controls */}
+        {/* Template & Run Selector Controls */}
         <div className="grid2" style={{ marginBottom: '12px' }}>
-          <div className="field">
-            <label htmlFor="select-run-a">Reference run (Run A)</label>
-            <SearchableSelect
-              id="select-run-a"
-              ariaLabel="Reference run (Run A)"
-              options={runAOptions}
-              value={runA?.id || ''}
-              onChange={setRunAId}
-              placeholder="Select Reference Run A..."
-              searchPlaceholder="Search by run ID, name, or discipline..."
-            />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="select-template-a">Template Filter A (100)</label>
+              <SearchableSelect
+                id="select-template-a"
+                ariaLabel="Filter Run A by Template"
+                options={templateOptions}
+                value={templateAId}
+                onChange={setTemplateAId}
+                placeholder="All Templates (100)"
+                searchPlaceholder="Search LAB-001..LAB-100..."
+              />
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="select-run-a">Reference run (Run A)</label>
+              <SearchableSelect
+                id="select-run-a"
+                ariaLabel="Reference run (Run A)"
+                options={runAOptions}
+                value={runA?.id || ''}
+                onChange={setRunAId}
+                placeholder={runAOptions.length === 0 ? 'No saved runs for template' : 'Select Reference Run A...'}
+                searchPlaceholder="Search by run ID, name, or discipline..."
+                emptyText="No saved runs match Template A."
+              />
+            </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="select-run-b">Comparison run (Run B)</label>
-            <SearchableSelect
-              id="select-run-b"
-              ariaLabel="Comparison run (Run B)"
-              options={runBOptions}
-              value={runB?.id || ''}
-              onChange={setRunBId}
-              placeholder={runBOptions.length === 0 ? 'No compatible runs found' : 'Select Comparison Run B...'}
-              searchPlaceholder="Search by run ID, name, or discipline..."
-              emptyText="No compatible runs available for Run A."
-            />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="select-template-b">Template Filter B (100)</label>
+              <SearchableSelect
+                id="select-template-b"
+                ariaLabel="Filter Run B by Template"
+                options={templateOptions}
+                value={templateBId}
+                onChange={setTemplateBId}
+                placeholder="All Templates (100)"
+                searchPlaceholder="Search LAB-001..LAB-100..."
+              />
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="select-run-b">Comparison run (Run B)</label>
+              <SearchableSelect
+                id="select-run-b"
+                ariaLabel="Comparison run (Run B)"
+                options={runBOptions}
+                value={runB?.id || ''}
+                onChange={setRunBId}
+                placeholder={runBOptions.length === 0 ? 'No compatible runs found' : 'Select Comparison Run B...'}
+                searchPlaceholder="Search by run ID, name, or discipline..."
+                emptyText="No compatible runs available for Run A."
+              />
+            </div>
           </div>
         </div>
 
@@ -155,9 +229,13 @@ export const CompareRunsPage: React.FC = () => {
           </label>
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <Link to="/experiments" className="btn ghost" style={{ textDecoration: 'none', fontSize: '12.5px' }}>
+            <Link
+              to={runA?.templateId ? `/experiments/${runA.templateId}` : templateBId ? `/experiments/${templateBId}` : templateAId ? `/experiments/${templateAId}` : '/experiments'}
+              className="btn ghost"
+              style={{ textDecoration: 'none', fontSize: '12.5px' }}
+            >
               <Plus size={13} />
-              <span>Create Run from 100 Templates</span>
+              <span>{runA?.templateId ? `Create Compatible Run (${runA.templateId})` : 'Create Run from 100 Templates'}</span>
             </Link>
             <button
               className="btn ghost"
@@ -165,15 +243,59 @@ export const CompareRunsPage: React.FC = () => {
               onClick={() => {
                 const added = loadMultidisciplinaryDemoRuns();
                 if (added.length >= 2) {
+                  setTemplateAId('');
+                  setTemplateBId('');
                   setRunAId(added[0].id);
                   setRunBId(added[1].id);
                 }
               }}
             >
-              <span>Load Synthetic Demo Runs</span>
+              <span>Load Synthetic Demo Workspace</span>
             </button>
           </div>
         </div>
+
+        {!runA || !runB ? (
+          <div className="section" style={{ textAlign: 'center', padding: '36px 24px', marginBottom: '20px' }}>
+            <h3 style={{ marginBottom: '8px' }}>
+              {!runA
+                ? 'No Reference Run Selected'
+                : onlyCompatibleB
+                ? `No scientifically compatible runs available for ${runA.id}`
+                : 'Select a second saved run to compare'}
+            </h3>
+            <p className="muted" style={{ maxWidth: '560px', margin: '0 auto 18px', fontSize: '14px' }}>
+              {onlyCompatibleB && runA
+                ? `No other saved run shares ${runA.id}'s physical quantity, unit, calculation model, and protocol version. Create a second independent run for ${runA.templateId || 'this experiment'} or disable compatible-only filtering to audit documentation metadata.`
+                : 'Scientific comparison requires two distinct saved runs. Create a new run from any of the 100 templates or load the synthetic demo workspace.'}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <Link
+                to={runA?.templateId ? `/experiments/${runA.templateId}` : templateBId ? `/experiments/${templateBId}` : templateAId ? `/experiments/${templateAId}` : '/experiments'}
+                className="btn primary"
+                style={{ textDecoration: 'none' }}
+              >
+                <Plus size={14} />
+                <span>{runA?.templateId ? `Create Compatible Run (${runA.templateId})` : 'Create Compatible Run'}</span>
+              </Link>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  const added = loadMultidisciplinaryDemoRuns();
+                  if (added.length >= 2) {
+                    setTemplateAId('');
+                    setTemplateBId('');
+                    setRunAId(added[0].id);
+                    setRunBId(added[1].id);
+                  }
+                }}
+              >
+                <span>Load Synthetic Demo Workspace</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
 
         {/* Comparative Metrics Table */}
         <div className="table-wrap">
@@ -302,6 +424,8 @@ export const CompareRunsPage: React.FC = () => {
             </div>
           </div>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

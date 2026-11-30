@@ -1,18 +1,21 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, X, Trash2, Filter } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { EvidenceCard } from '../components/evidence/EvidenceCard';
 import { Dialog } from '../components/feedback/Dialog';
 import { Tag } from '../components/feedback/Tag';
+import { SearchableSelect, SearchableOption } from '../components/feedback/SearchableSelect';
 import { getDisciplineFilterOptions } from '../domain/models/types';
+import { labCases } from '../features/labCatalog/cases';
 
 export const EvidenceLibraryPage: React.FC = () => {
-  const { state, deleteEvidence, showToast } = useWorkspace();
+  const { state, deleteEvidence, loadMultidisciplinaryDemoRuns, showToast } = useWorkspace();
 
   const [search, setSearch] = useState('');
   const [selectedRunId, setSelectedRunId] = useState('');
   const [selectedDiscipline, setSelectedDiscipline] = useState('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [selectedType, setSelectedType] = useState<'all' | 'image' | 'text'>('all');
   const [itemToDelete, setItemToDelete] = useState<{ runId: string; evidenceId: string; name: string } | null>(null);
 
@@ -31,22 +34,86 @@ export const EvidenceLibraryPage: React.FC = () => {
     });
   }, [state.runs, state.protocols]);
 
-  // All saved runs (including runs without evidence yet) and all 9 scientific disciplines
+  const uniqueDisciplines = useMemo(() => {
+    return getDisciplineFilterOptions(allEvidence.map((e) => e.discipline));
+  }, [allEvidence]);
+
+  useEffect(() => {
+    if (!selectedTemplateId || !selectedDiscipline) return;
+    const match = labCases.find((c) => c.id === selectedTemplateId);
+    if (match && match.discipline !== selectedDiscipline) {
+      setSelectedTemplateId('');
+    }
+  }, [selectedDiscipline, selectedTemplateId]);
+
+  const templateOptions: SearchableOption[] = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of allEvidence) {
+      if (item.templateId) {
+        counts.set(item.templateId, (counts.get(item.templateId) || 0) + 1);
+      }
+    }
+    const matchingCases = selectedDiscipline
+      ? labCases.filter((c) => c.discipline === selectedDiscipline)
+      : labCases;
+    return [
+      {
+        value: '',
+        label: `All ${matchingCases.length} templates`,
+        sublabel: selectedDiscipline || 'All 9 disciplines',
+      },
+      ...matchingCases.map((c) => ({
+        value: c.id,
+        label: `${c.id} · ${c.title}`,
+        sublabel: `${c.discipline} · ${counts.get(c.id) || 0} evidence`,
+        keywords: `${c.id} ${c.title} ${c.discipline}`,
+      })),
+    ];
+  }, [allEvidence, selectedDiscipline]);
+
+  // Compatible saved runs (filtered by discipline and template)
   const uniqueRuns = useMemo(() => {
-    return state.runs.map((r) => ({
-      id: r.id,
-      title: r.title || r.id,
-      count: r.evidence.length,
-    }));
-  }, [state.runs]);
+    return state.runs
+      .filter((r) => {
+        const proto = r.protocolSnapshot || state.protocols.find((p) => p.id === r.protocolId);
+        const discipline = r.discipline || proto?.discipline || 'Physics';
+        if (selectedDiscipline && discipline !== selectedDiscipline) return false;
+        if (selectedTemplateId && r.templateId !== selectedTemplateId) return false;
+        return true;
+      })
+      .map((r) => ({
+        id: r.id,
+        title: r.title || r.id,
+        templateId: r.templateId,
+        count: r.evidence.length,
+      }));
+  }, [state.runs, state.protocols, selectedDiscipline, selectedTemplateId]);
+
+  useEffect(() => {
+    if (selectedRunId && !uniqueRuns.some((r) => r.id === selectedRunId)) {
+      setSelectedRunId('');
+    }
+  }, [selectedRunId, uniqueRuns]);
+
+  const runOptions: SearchableOption[] = useMemo(() => {
+    return [
+      {
+        value: '',
+        label: `All Runs (${uniqueRuns.length})`,
+        sublabel: 'Filter by specific saved run',
+      },
+      ...uniqueRuns.map((r) => ({
+        value: r.id,
+        label: `${r.id}: ${r.title}`,
+        sublabel: `${r.templateId ? `${r.templateId} · ` : ''}${r.count} evidence`,
+        keywords: `${r.id} ${r.title} ${r.templateId || ''}`,
+      })),
+    ];
+  }, [uniqueRuns]);
 
   const documentedRunsCount = useMemo(() => {
     return state.runs.filter((r) => r.evidence.length > 0).length;
   }, [state.runs]);
-
-  const uniqueDisciplines = useMemo(() => {
-    return getDisciplineFilterOptions(allEvidence.map((e) => e.discipline));
-  }, [allEvidence]);
 
   // Filtered evidence items
   const filteredEvidence = useMemo(() => {
@@ -54,6 +121,7 @@ export const EvidenceLibraryPage: React.FC = () => {
     return allEvidence.filter((item) => {
       if (selectedRunId && item.runId !== selectedRunId) return false;
       if (selectedDiscipline && item.discipline !== selectedDiscipline) return false;
+      if (selectedTemplateId && item.templateId !== selectedTemplateId) return false;
       if (selectedType === 'image' && !item.type.startsWith('image/')) return false;
       if (selectedType === 'text' && !item.type.startsWith('text/')) return false;
 
@@ -67,7 +135,16 @@ export const EvidenceLibraryPage: React.FC = () => {
         item.discipline.toLowerCase().includes(q)
       );
     });
-  }, [allEvidence, search, selectedRunId, selectedDiscipline, selectedType]);
+  }, [allEvidence, search, selectedRunId, selectedDiscipline, selectedTemplateId, selectedType]);
+
+  const handleLoadDemoWorkspace = () => {
+    const created = loadMultidisciplinaryDemoRuns();
+    showToast(
+      created.length > 0
+        ? `Loaded ${created.length} multidisciplinary synthetic runs across all 9 disciplines.`
+        : 'All 9 discipline synthetic demo runs are already loaded.'
+    );
+  };
 
   const imageCount = allEvidence.filter((e) => e.type.startsWith('image/')).length;
   const textCount = allEvidence.filter((e) => e.type.startsWith('text/')).length;
@@ -88,6 +165,11 @@ export const EvidenceLibraryPage: React.FC = () => {
           <p>
             Browse, inspect, and verify supporting instrument photographs, calibration records, and bench observation notes.
           </p>
+        </div>
+        <div className="page-actions">
+          <button type="button" className="btn" onClick={handleLoadDemoWorkspace}>
+            Load Synthetic Demo Workspace
+          </button>
         </div>
       </div>
 
@@ -165,50 +247,83 @@ export const EvidenceLibraryPage: React.FC = () => {
           </select>
 
           {/* Discipline filter */}
-          {uniqueDisciplines.length > 0 && (
-            <select
-              value={selectedDiscipline}
-              onChange={(e) => setSelectedDiscipline(e.target.value)}
-              style={{ fontSize: '13px', padding: '6px 10px', borderRadius: 'var(--radius)' }}
-            >
-              <option value="">All Disciplines</option>
-              {uniqueDisciplines.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            aria-label="Filter evidence by discipline"
+            value={selectedDiscipline}
+            onChange={(e) => setSelectedDiscipline(e.target.value)}
+            style={{ fontSize: '13px', padding: '6px 10px', borderRadius: 'var(--radius)' }}
+          >
+            <option value="">All Disciplines</option>
+            {uniqueDisciplines.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+
+          {/* Template filter (all 100 templates) */}
+          <SearchableSelect
+            ariaLabel="Filter evidence by experiment template"
+            options={templateOptions}
+            value={selectedTemplateId}
+            onChange={setSelectedTemplateId}
+            placeholder="All 100 templates"
+            searchPlaceholder="Search LAB-001..LAB-100..."
+            minWidth="230px"
+          />
 
           {/* Run filter */}
-          {uniqueRuns.length > 0 && (
-            <select
-              value={selectedRunId}
-              onChange={(e) => setSelectedRunId(e.target.value)}
-              style={{ fontSize: '13px', padding: '6px 10px', borderRadius: 'var(--radius)' }}
-            >
-              <option value="">All Runs ({uniqueRuns.length})</option>
-              {uniqueRuns.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.id}: {r.title.length > 25 ? r.title.slice(0, 25) + '…' : r.title} ({r.count})
-                </option>
-              ))}
-            </select>
-          )}
+          <SearchableSelect
+            ariaLabel="Filter evidence by saved run"
+            options={runOptions}
+            value={selectedRunId}
+            onChange={setSelectedRunId}
+            placeholder={`All Runs (${uniqueRuns.length})`}
+            searchPlaceholder="Search run ID or title..."
+            emptyText="No runs match the active discipline/template filter"
+            minWidth="220px"
+          />
         </div>
       </div>
 
       {/* Grid of Evidence Cards */}
       {filteredEvidence.length === 0 ? (
         <div className="section" style={{ textAlign: 'center', padding: '48px 24px' }}>
-          <p className="muted" style={{ margin: '0 0 12px' }}>
+          <p className="muted" style={{ margin: '0 0 16px' }}>
             {allEvidence.length === 0
               ? 'No experimental evidence items attached to any runs yet.'
-              : 'No evidence matches the current filters.'}
+              : selectedTemplateId
+                ? `No evidence items attached for ${selectedTemplateId} under the current filters.`
+                : 'No evidence matches the current filters.'}
           </p>
-          <Link to="/experiments" className="btn primary">
-            Explore experiments to attach evidence
-          </Link>
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Link
+              to={selectedTemplateId ? `/experiments/${selectedTemplateId}` : '/experiments'}
+              className="btn primary"
+            >
+              {selectedTemplateId
+                ? `Create / Attach Evidence for ${selectedTemplateId}`
+                : 'Explore experiments to attach evidence'}
+            </Link>
+            {(selectedDiscipline || selectedTemplateId || selectedRunId || selectedType !== 'all' || search) && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setSearch('');
+                  setSelectedDiscipline('');
+                  setSelectedTemplateId('');
+                  setSelectedRunId('');
+                  setSelectedType('all');
+                }}
+              >
+                Reset Filters
+              </button>
+            )}
+            <button type="button" className="btn" onClick={handleLoadDemoWorkspace}>
+              Load Synthetic Demo Workspace
+            </button>
+          </div>
         </div>
       ) : (
         <div className="evidence-grid">
