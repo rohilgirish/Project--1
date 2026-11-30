@@ -1,163 +1,223 @@
-# LabTrace AI — Scientific Experiment Verification and Research Integrity Workspace
+<div align="center">
 
-> **From experimental evidence to traceable scientific insights.**  
-> Built for the Google #BuildHybridAI Hackathon 2026.  
-> License: Apache-2.0
+# LabTrace AI
 
----
+### Every experiment tells a story. Make it traceable.
 
-## 1. Executive Summary & Vision
+Local-first scientific documentation, deterministic verification and responsible hybrid AI.
 
-**LabTrace AI** is an offline-first, multidisciplinary experimental documentation and AI-assisted verification platform designed for university laboratories and research integrity environments.
+**Google #BuildHybridAI 2026**
 
-Modern scientific education and bench research suffer from documentation opacity, undetected arithmetic discrepancies, ambiguous observational notes, and privacy risks when student or bench data is transmitted to cloud AI. LabTrace AI bridges this gap by combining **100% reproducible deterministic mathematical models** across 9 scientific disciplines with a **zero-leak hybrid AI architecture**.
+[Live application](https://labtrace-ai-6bd20.web.app) · [Try LAB-045](https://labtrace-ai-6bd20.web.app/experiments/LAB-045) · [Judge quick start](#judge-quick-start) · [License](LICENSE)
 
-Private bench data, photographs, and observational notes remain strictly on-device in `ONLY_ON_DEVICE` mode via Chrome's Built-in AI Prompt API (Gemini Nano). Cloud inference (`ONLY_IN_CLOUD`) is strictly consent-gated, bound to canonical cryptographic payload digests, and powered by **Firebase AI Logic SDK** with **Gemini 3.5 Flash Lite** under **Firebase App Check** (reCAPTCHA Enterprise) attestation.
+[![CI](https://github.com/rohilgirish/Project--1/actions/workflows/ci.yml/badge.svg)](https://github.com/rohilgirish/Project--1/actions)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
----
+</div>
 
-## 2. Multidisciplinary Experiment Library (100 Standardized Cases)
+![LabTrace landing page](docs/screenshots/after-landing.jpg)
 
-LabTrace AI features a comprehensive catalogue of **100 multidisciplinary synthetic experimental cases** comprising **300 synthetic sample trials** across **9 core scientific disciplines**:
+## Why LabTrace?
 
-1. **Physics & Optical Sciences (18 cases)**: Michelson interferometer wavelength (`LAB-031`), diffraction grating wavelength (`LAB-004`), converging lens focal length (`LAB-003`), Snell's law refractive index (`LAB-005`), Brewster angle polarization, Fabry-Pérot etalon spacing, and optical bench alignment.
-2. **Chemistry & Analytical Sciences (17 cases)**: Chromatographic peak resolution (`LAB-072`), Beer-Lambert absorbance molar absorptivity (`LAB-019`), Henderson-Hasselbalch buffer pH (`LAB-020`), conductometric titration equivalence point, gas chromatography retention index, and spectroscopic calibration.
-3. **Mechanical & Thermal Engineering (10 cases)**: Heat exchanger energy imbalance (`LAB-045`), thermal conductivity Fourier law (`LAB-041`), pipe head loss Darcy-Weisbach friction, Reynolds number flow regime transition, and tensile specimen Young's modulus.
-4. **Signal Processing & Control Systems (10 cases)**: Second-order underdamped overshoot step response (`LAB-051`), RC low-pass cut-off frequency, operational amplifier closed-loop inverting gain, and discrete Fourier transform spectral peak resolution.
-5. **Environmental Engineering (10 cases)**: Biochemical Oxygen Demand 5-day depletion (`LAB-061`), chemical oxygen demand oxidation, total suspended solids gravimetric filtration, and water hardness complexometric titration.
-6. **Biomedical Engineering & Instrumentation (10 cases)**: Simulated ECG R–R timing and instantaneous heart rate (`LAB-081`), nonclinical pulse oximetry photoplethysmography ratio-of-ratios, differential instrumentation amplifier common-mode rejection, and blood pressure transducer static calibration *(All biomedical cases are strictly synthetic and nonclinical)*.
-7. **Metrology & Quality Assurance (10 cases)**: Combined standard uncertainty root-sum-of-squares (`LAB-095`), two-instrument normalized error En-number (`LAB-100`), gauge repeatability and reproducibility variance component ratio, and micrometer zero-offset correction.
-8. **Electronics & Electrical Engineering (8 cases)**: Wheatstone bridge unknown resistance balance (`LAB-011`), Thévenin equivalent resistance, BJT common-emitter current gain, and oscilloscope frequency calibration.
-9. **Materials Science & Characterization (7 cases)**: Bragg law X-ray diffraction lattice spacing (`LAB-027`), Vickers microhardness diamond pyramid number (`LAB-028`), Hall coefficient majority carrier concentration, and semiconductor bandgap temperature dependence.
+Missing observations, inconsistent measurements and fragmented laboratory records undermine research documentation. AI can assist qualitative review, but should not replace scientific calculations or silently send private evidence to a cloud service.
 
-Every case includes:
-- Stable `LAB-001` through `LAB-100` identifiers.
-- Explicit measurement quantities, dimensional units, and calculation formulas.
-- Independent synthetic reference values and tolerance thresholds (relative % or absolute).
-- Valid baseline observation, intentionally altered discrepancy observation, and missing input observation.
-- Documented teaching-lab curriculum references.
+LabTrace combines explicit mathematical models, browser-local records, Gemini Nano and consent-gated Gemini cloud synthesis. Researchers retain control of evidence and review decisions.
 
----
+| 100 | 9 | 300 | 8 |
+| ---: | ---: | ---: | ---: |
+| Synthetic experiment templates | Scientific disciplines | Synthetic trial fixtures | Workspace modules |
 
-## 3. Core Architecture Pillars
+## Judge quick start
 
-```
-+----------------------------------------------------------------------------------------------------+
-|                                    LABTRACE AI CLIENT RUNTIME                                      |
-|                                                                                                    |
-|   +------------------------------------+             +-----------------------------------------+   |
-|   |   100-Case Multidisciplinary Lib   |             |        Workspace Research Records       |   |
-|   |  - 9 scientific disciplines        |             |  - 11 IndexedDB Dexie tables (v4)       |   |
-|   |  - Deterministic math calculation  |             |  - Immutable versioned revisions        |   |
-|   |  - Editable observations & notes   |             |  - Strict Reproducibility Passports     |   |
-|   +------------------------------------+             +-----------------------------------------+   |
-|                     |                                                     |                        |
-|                     v                                                     v                        |
-|   +--------------------------------------------------------------------------------------------+   |
-|   |                                  ZERO-LEAK AI GATEWAY                                      |   |
-|   |                                                                                            |   |
-|   |   [ONLY_ON_DEVICE]                              [ONLY_IN_CLOUD]                            |   |
-|   |   • Sensitive photographs                       • Minimized derived counts only            |   |
-|   |   • Private raw bench records                   • Gated by explicit single-use grant       |   |
-|   |   • Chrome Prompt API (Gemini Nano)             • Canonical SHA-256 digest preview         |   |
-|   |   • Fails closed if unavailable                 • Firebase AI Logic SDK + Gemini 3.5 Flash Lite |   |
-|   |   • 0 network calls                             • Protected by Firebase App Check          |   |
-|   +--------------------------------------------------------------------------------------------+   |
-+----------------------------------------------------------------------------------------------------+
+No application login is required. Use desktop Chrome for the AI demonstration.
+
+1. Open the [hosted application](https://labtrace-ai-6bd20.web.app) and enter the research workspace.
+2. Visit [LAB-045 — Heat exchanger energy imbalance](https://labtrace-ai-6bd20.web.app/experiments/LAB-045).
+3. Open **Observations**. Initial synthetic trials produce 0 W (within the illustrative tolerance), 2092 W (outside), and an incomplete result. Edit a reading to see the deterministic calculation update.
+4. Select **Save to Workspace Run**, then use **+ New Run** to create a separate record.
+5. Open **Evidence & Notes** and optionally attach a synthetic instrument photograph.
+6. In **AI Review**, initialize Gemini Nano if supported, run local review and inspect the actual inference-source indicator.
+7. Prepare the cloud summary, inspect the outbound request and SHA-256 digest, approve single-use consent and generate the cloud response.
+8. Explore the Evidence Library, Review Queue, Compare Runs and Reports.
+
+Gemini Nano availability depends on Chrome, device eligibility and model download status. If unavailable, local review fails closed rather than silently sending private evidence to the cloud. Cloud inference needs connectivity and valid App Check attestation. Consult [System Readiness](https://labtrace-ai-6bd20.web.app/setup) and the [official Firebase hybrid inference setup guide](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started).
+
+## Hybrid AI architecture
+
+```mermaid
+flowchart TD
+    A[Observations and evidence] --> B[Deterministic scientific engine]
+    A --> C[IndexedDB workspace]
+    C --> D[Private notes and photographs]
+    D --> E[Firebase AI Logic: ONLY_ON_DEVICE]
+    E --> F[Gemini Nano]
+    B --> G[Minimized derived counts]
+    G --> H[Exact request preview and single-use consent]
+    H --> I[Firebase App Check]
+    I --> J[Firebase AI Logic: ONLY_IN_CLOUD]
+    J --> K[Gemini 3.5 Flash-Lite]
+    F --> L[Human review]
+    K --> L
+    B --> M[Documentation passport]
+    L --> M
 ```
 
-### Deterministic Scientific Calculation vs. Semantic AI Roles
-To prevent hallucinated numbers from compromising experimental veracity, LabTrace enforces a strict functional separation:
-- **Deterministic Math Engine**: All numerical formulas, unit conversions, ratio calculations, and tolerance evaluations execute in local, deterministic TypeScript without model hallucination.
-- **Semantic AI Role**: On-device AI assists exclusively with qualitative tasks:
-  1. Interpreting visible instrument displays in uploaded bench photographs.
-  2. Reviewing ambiguous observational bench notes.
-  3. Identifying conflicting measurement units or transcription errors.
-  4. Detecting missing calibration metadata or incorrect instrument settings.
-  5. Explaining unresolved protocol inconsistencies and suggesting human verification actions.
-- **Human-in-the-Loop Oversight**: AI recommendations never automatically approve or modify measurements. They are flagged as recommendations for researcher review.
+| Execution mode | Purpose | Privacy boundary |
+| --- | --- | --- |
+| `ONLY_ON_DEVICE` | Semantic review of notes and photographs | Gemini Nano; fails closed if unavailable |
+| `ONLY_IN_CLOUD` | Documentation synthesis | Gemini 3.5 Flash-Lite; minimized request, explicit consent and App Check |
+| `PREFER_ON_DEVICE` | Local-preferred inference implemented in the gateway | Cloud fallback requires authorized minimized inputs |
 
----
+The Firebase AI Logic SDK initializes the device model and returns inference-source metadata. The gateway checks the actual source rather than assuming it from the requested execution mode.
 
-## 4. Privacy & Hybrid AI Enforcement
+For the catalogue cloud summary, the derived scientific context can be:
 
-1. **`ONLY_ON_DEVICE` Mode**:
-   - Initialized via Firebase AI Logic SDK `initializeDeviceModel()` targeting Chrome Built-in AI (`window.ai.languageModel` / `window.LanguageModel`).
-   - If on-device Gemini Nano is not available, the gateway **strictly fails closed** with an honest `unavailable` status. Private observations and photographs are never diverted to the cloud.
-2. **`ONLY_IN_CLOUD` Mode**:
-   - Powered by **Firebase AI Logic SDK** with **Gemini 3.5 Flash Lite** (`gemini-3.5-flash-lite`).
-   - Requires explicit, single-use user consent via a modal displaying the exact serialized outgoing prompt and canonical SHA-256 cryptographic digest.
-   - Restricts payload to minimized summary counts (e.g. `{ total: 3, within: 2, outside: 1, incomplete: 0 }`). Bench notes, raw measurements, instrument photos, and student identities are never included.
-   - Enforces **Firebase App Check** attestation (reCAPTCHA Enterprise on production, Debug Provider on localhost) before any cloud call is permitted.
-3. **Inference-Source Attribution**:
-   - The runtime records actual `inferenceSource` (`on_device` vs. `in_cloud`) returned directly by the SDK response metadata. The source is never inferred or assumed.
+```json
+{"total":3,"within":1,"outside":1,"incomplete":1,"invalid":0}
+```
 
----
+The full outbound request also contains task instructions and model configuration. Report summaries use allowlisted counts and quantity labels. Raw photographs, bench notes and individual measurements are excluded from these cloud summary workflows by design.
 
-## 5. Approved Design System & Visual Identity
+## Scientific verification
 
-The interface maintains the approved scientific editorial visual identity:
-- **Warm Off-White Paper Palette**: `--paper: #F6F5F0`, `--surface: #FFFEFA`, `--ink: #232A24`, `--line: #DEDFD6`
-- **Forest Green Accents**: `--green: #345B45`, `--green-dark: #244334`, `--selected: #E8EDE4`
-- **Editorial Typography**: Source Serif 4 (headings), IBM Plex Sans (interface body), IBM Plex Mono (scientific tables and measurements).
-- **Geometry**: Compact data tables, 224px sidebar, 59px topbar, 5px rounded radii, zero distracting animations or fluorescent gradients.
+The deterministic engine classifies observations as within reference tolerance, outside reference tolerance, incomplete or invalid. AI assists interpretation and documentation; it does not perform or approve the scientific calculations.
 
----
+For LAB-045, the illustrative heat exchanger calculation is:
 
-## 6. Verification & Quality Gates
+```text
+Energy imbalance (W) = 4184 × (m_hot × ΔT_hot − m_cold × ΔT_cold)
+```
 
-The complete engineering pipeline has been rigorously validated:
-- **Type Checking**: `npm run typecheck` (`tsc --noEmit`) passes with **0 errors**.
-- **Automated Test Suite**: `npm test` executes **222 passing unit, integration, and security tests** across 15 test suites.
-- **Production Compilation**: `npm run build` succeeds in ~6 seconds with gzip-optimized chunks.
-- **Security Release Audit**: `node scripts/check-release.mjs` verifies zero exposed debug tokens or live secrets.
+The reference is 0 W. The tolerance is illustrative, not an instrument-certified acceptance limit. Missing readings are not interpreted as zero.
 
----
+![Experiment workspace](docs/screenshots/after-lab-case.jpg)
 
-## 7. Getting Started
+## Integrated research workspace
 
-### Local Setup
+| Module | Purpose |
+| --- | --- |
+| [Overview](https://labtrace-ai-6bd20.web.app/overview) | Workspace metrics and discipline shortcuts |
+| [Experiments](https://labtrace-ai-6bd20.web.app/experiments) | Catalogue, independent runs and observation matrices |
+| [Protocols](https://labtrace-ai-6bd20.web.app/protocols) | Versioned experimental methods |
+| [Evidence Library](https://labtrace-ai-6bd20.web.app/evidence) | Run-linked notes, photographs and downloads |
+| [Review Queue](https://labtrace-ai-6bd20.web.app/review) | Findings and human review transitions |
+| [Compare Runs](https://labtrace-ai-6bd20.web.app/compare) | Scientific compatibility and descriptive comparison |
+| [Reports](https://labtrace-ai-6bd20.web.app/reports) | Revision-linked documentation passports and export |
+| [Settings](https://labtrace-ai-6bd20.web.app/settings) | Diagnostics, local backups and restoration |
+
+![Experiment library](docs/screenshots/after-experiments.jpg)
+
+<details>
+<summary>More interface screenshots</summary>
+
+![Dashboard](docs/screenshots/after-overview.jpg)
+
+![Reports](docs/screenshots/after-reports.jpg)
+
+These repository screenshots illustrate the interface; they are not independent evidence of live inference.
+
+</details>
+
+### Catalogue coverage
+
+| Discipline | Templates |
+| --- | ---: |
+| Physics & Optical Sciences | 18 |
+| Chemistry & Analytical Sciences | 17 |
+| Electronics & Electrical Engineering | 8 |
+| Materials Science & Characterization | 7 |
+| Mechanical & Thermal Engineering | 10 |
+| Signal Processing & Control Systems | 10 |
+| Environmental Engineering | 10 |
+| Biomedical Engineering & Instrumentation | 10 |
+| Metrology & Quality Assurance | 10 |
+| **Total** | **100** |
+
+Each case includes explicit input fields, units, formulas, synthetic references and three sample trials. See the [scientific catalogue audit](docs/scientific-catalogue-audit.md) and [library documentation](docs/multidisciplinary-library.md).
+
+## Technology stack
+
+| Layer | Implementation |
+| --- | --- |
+| Web | React 19, TypeScript, Vite, React Router |
+| Hybrid AI | Firebase AI Logic Web SDK, Gemini Nano, Chrome Prompt API, Gemini 3.5 Flash-Lite |
+| Cloud protection | Firebase App Check, reCAPTCHA Enterprise |
+| Local storage | IndexedDB, Dexie.js, Zod |
+| Integrity | SHA-256, Web Crypto, request-bound consent, saved revisions |
+| Scientific UI | KaTeX, SVG, CSS, Lucide |
+| Testing | Vitest, Testing Library, fake-indexeddb, GitHub Actions |
+| Deployment | Firebase Hosting |
+
+### Repository map
+
+| Path | Responsibility |
+| --- | --- |
+| [src/pages](src/pages) | Workspace interfaces |
+| [src/features/labCatalog](src/features/labCatalog) | Catalogue and case evaluation |
+| [src/domain](src/domain) | Scientific calculations, models and validation |
+| [src/services/ai](src/services/ai) | Hybrid AI gateway and privacy checks |
+| [src/services/persistence](src/services/persistence) | Storage and migration |
+| [src/features/reports](src/features/reports) | Passports and revision verification |
+| [src/tests](src/tests) | Automated tests |
+| [phase1-firebase-harness](phase1-firebase-harness) | Isolated hybrid inference verification harness |
+| [docs](docs) | Technical documentation and audit evidence |
+
+## Run locally
+
+Use Node.js 22 and npm.
+
 ```bash
 git clone https://github.com/rohilgirish/Project--1.git
 cd Project--1
-npm install
+npm ci
 npm run dev
-# Starts local Vite server at http://localhost:3000
 ```
 
-### Running Tests & Preflight
+Open the URL printed by Vite (normally http://localhost:3000).
+
+For AI-enabled development, copy [.env.example](.env.example) to `.env.local` and configure your own Firebase web app, AI Logic and App Check. Use registered debug tokens only for local development; never commit them or use the debug provider in production. Consult [official Firebase documentation](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started) for current Chrome requirements rather than bypassing hardware eligibility.
+
+### Quality checks
+
 ```bash
-npm test
 npm run typecheck
+npm test
 npm run build
+node --test scripts/check-release.test.mjs
+# With the intended production configuration:
 node scripts/check-release.mjs
 ```
 
-### Deploying to Firebase Hosting
-```bash
-npx firebase-tools deploy --only hosting --project labtrace-ai-6bd20
-```
+The merged application release [PR #12](https://github.com/rohilgirish/Project--1/pull/12) reported **243 passing tests across 18 test files**. Both [application CI](https://github.com/rohilgirish/Project--1/actions/runs/46427826543) and [release preflight CI](https://github.com/rohilgirish/Project--1/actions/runs/46427826643) passed on the merged application commit.
+
+See the [deployment guide](docs/deployment-and-release.md) for configuration and release checks.
+
+## Verification scope and limitations
+
+- The catalogue contains synthetic teaching cases, not results from 100 physical experiments.
+- Genuine cloud inference was reported on production. Local inference was demonstrated during development; final hosted local inference must be verified on an eligible Chrome device.
+- Browser-local storage is unencrypted and origin-specific. Use synthetic data for evaluation and export backups before clearing browser data.
+- Local computation works after the page has loaded; offline cold reload is not guaranteed (no service-worker shell cache).
+- AI recommendations require human verification. Documentation completeness does not certify experimental accuracy or reproducibility.
+- Biomedical cases are synthetic, nonclinical educational examples.
+- Automated tests and App Check do not constitute a comprehensive security audit.
+
+## References and license
+
+- [Firebase AI Logic hybrid inference](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started)
+- [Virtual Labs](https://www.vlab.co.in/)
+- [NIST Engineering Statistics Handbook](https://www.itl.nist.gov/div898/handbook/)
+
+References provide technical and educational context, not institutional endorsements.
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
 
 ---
 
-## 8. Research References & Curricula Links
+<div align="center">
 
-LabTrace AI references publicly accessible laboratory teaching curricula and metrological standards:
-- [Virtual Labs (Ministry of Education, Govt. of India)](https://www.vlab.co.in/)
-- [Virtual Labs Physical Sciences Curricula](https://exp.vlab.co.in/)
-- [NIST Engineering Statistics Handbook — Measurement Process Characterization](https://www.itl.nist.gov/div898/handbook/mpc/mpc_d.htm)
-- [Firebase AI Logic Web SDK Documentation](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started)
-- [Firebase AI Logic Configuration Options](https://firebase.google.com/docs/ai-logic/hybrid/web/configuration-options)
-- [WICHE NANSLO Survey of Chemistry Lab Manual](https://www.wiche.edu/wp-content/uploads/2019/01/NANSLO_Survey_of_Chemistry_Lab_Manual_2016.pdf)
-- [Kirk T. McDonald Physics Examples (Princeton University)](https://kirkmcd.princeton.edu/examples/)
+**Better documented experiments. More accountable research. Responsible hybrid AI.**
 
-*(Note: References are provided for curriculum context. LabTrace AI is an independent academic project and does not claim institutional partnerships or endorsements.)*
+[Open LabTrace AI](https://labtrace-ai-6bd20.web.app)
 
----
-
-## 9. Disclaimers
-
-1. `LanguageModel.availability()` returns `available`, `downloadable`, `downloading`, or `unavailable`. Device eligibility depends on supported Chrome flags and hardware compatibility.
-2. Local browser storage (IndexedDB and localStorage) is unencrypted; do not enter confidential clinical or classified research data.
-3. Documentation completeness scores verify protocol compliance; they do not certify that an experiment was performed correctly or is empirically reproducible.
-4. All biomedical scenarios are synthetic teaching exercises and are not intended for clinical diagnostic use.
+</div>
