@@ -46,7 +46,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
     status: 'INITIALIZED',
     config: {
       projectId: 'labtrace-test',
-      cloudModel: 'gemini-2.5-flash',
+      cloudModel: 'gemini-3.8-flash',
     },
   });
 
@@ -88,7 +88,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
   it('3. PREFER_ON_DEVICE requires one-use ConsentGrant from consentGate and rejects string hashes', async () => {
     const summary = 'Ohm Law Run LT-001: 220 Ohm, Delta -0.22 Ohm';
     const payloadType: PayloadClassification = 'approved_sanitized_summary';
-    const modelName = 'gemini-2.5-flash';
+    const modelName = 'gemini-3.8-flash';
 
     // Without consent grant: must fail
     const noConsent = await executeInference(
@@ -156,7 +156,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
   it('4. ONLY_IN_CLOUD strictly requires matching one-use ConsentGrant bound to exact payload', async () => {
     const payload = 'Synthesized test protocol summary';
     const payloadType: PayloadClassification = 'synthetic_demo';
-    const modelName = 'gemini-2.5-flash';
+    const modelName = 'gemini-3.8-flash';
 
     const prep = await consentGate.prepare(
       { dataClass: 'synthetic', mode: 'ONLY_IN_CLOUD' },
@@ -180,7 +180,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
   it('5. Source attribution strictly defaults to "unknown" when inferenceSource is absent or unrecognized', async () => {
     const summary = 'Sanitized Summary';
     const payloadType: PayloadClassification = 'approved_sanitized_summary';
-    const modelName = 'gemini-2.5-flash';
+    const modelName = 'gemini-3.8-flash';
 
     const prep = await consentGate.prepare(
       { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
@@ -212,7 +212,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
   it('6. Source attribution correctly records "in_cloud" and "on_device" when provided by SDK', async () => {
     const summary = 'Sanitized Summary 2';
     const payloadType: PayloadClassification = 'approved_sanitized_summary';
-    const modelName = 'gemini-2.5-flash';
+    const modelName = 'gemini-3.8-flash';
 
     const prep = await consentGate.prepare(
       { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
@@ -243,7 +243,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
   it('blocks missing App Check before invoking cloud model', async () => {
     const prompt = 'Synthetic aggregate';
-    const p = await consentGate.prepare({dataClass:'synthetic',mode:'ONLY_IN_CLOUD'}, serializeCloudRequest(prompt,'gemini-2.5-flash','labtrace-test'));
+    const p = await consentGate.prepare({dataClass:'synthetic',mode:'ONLY_IN_CLOUD'}, serializeCloudRequest(prompt,'gemini-3.8-flash','labtrace-test'));
     const result = await executeInference({...getMockFirebase(),appCheck:null},prompt,'ONLY_IN_CLOUD',consentGate.approve(p.id),'synthetic_demo');
     expect(result.success).toBe(false);
     expect(result.error).toContain('App Check');
@@ -252,7 +252,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
   it('blocks failed App Check attestation', async () => {
     vi.mocked(getToken).mockRejectedValueOnce(new Error('Attestation failed'));
     const prompt = 'Synthetic aggregate';
-    const p = await consentGate.prepare({dataClass:'synthetic',mode:'ONLY_IN_CLOUD'}, serializeCloudRequest(prompt,'gemini-2.5-flash','labtrace-test'));
+    const p = await consentGate.prepare({dataClass:'synthetic',mode:'ONLY_IN_CLOUD'}, serializeCloudRequest(prompt,'gemini-3.8-flash','labtrace-test'));
     const result = await executeInference(getMockFirebase(),prompt,'ONLY_IN_CLOUD',consentGate.approve(p.id),'synthetic_demo');
     expect(result.success).toBe(false);
     expect(result.error).toContain('Attestation failed');
@@ -260,7 +260,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
   it('rejects a changed model identifier after approval', async () => {
     const prompt = 'Synthetic aggregate';
-    const p = await consentGate.prepare({dataClass:'synthetic',mode:'ONLY_IN_CLOUD'}, serializeCloudRequest(prompt,'gemini-2.5-flash','labtrace-test'));
+    const p = await consentGate.prepare({dataClass:'synthetic',mode:'ONLY_IN_CLOUD'}, serializeCloudRequest(prompt,'gemini-3.8-flash','labtrace-test'));
     const result = await executeInference(getMockFirebase(),prompt,'ONLY_IN_CLOUD',consentGate.approve(p.id),'synthetic_demo','different-model');
     expect(result.success).toBe(false);
     expect(result.error).toContain('Consent gate error');
@@ -297,10 +297,10 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
     const aiA = getAI(appA, { backend: new GoogleAIBackend() });
     const aiB = getAI(appB, { backend: new GoogleAIBackend() });
 
-    const model1 = getOrCreateModelInstance(aiA, 'gemini-2.5-flash', InferenceMode.ONLY_IN_CLOUD);
-    const model2 = getOrCreateModelInstance(aiA, 'gemini-2.5-flash', InferenceMode.PREFER_ON_DEVICE);
-    const model3 = getOrCreateModelInstance(aiB, 'gemini-2.5-flash', InferenceMode.ONLY_IN_CLOUD);
-    const model1Cached = getOrCreateModelInstance(aiA, 'gemini-2.5-flash', InferenceMode.ONLY_IN_CLOUD);
+    const model1 = getOrCreateModelInstance(aiA, 'gemini-3.8-flash', InferenceMode.ONLY_IN_CLOUD);
+    const model2 = getOrCreateModelInstance(aiA, 'gemini-3.8-flash', InferenceMode.PREFER_ON_DEVICE);
+    const model3 = getOrCreateModelInstance(aiB, 'gemini-3.8-flash', InferenceMode.ONLY_IN_CLOUD);
+    const model1Cached = getOrCreateModelInstance(aiA, 'gemini-3.8-flash', InferenceMode.ONLY_IN_CLOUD);
 
     // Same app, mode, model returns cached instance
     expect(model1).toBe(model1Cached);
