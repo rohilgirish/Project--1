@@ -92,7 +92,7 @@ export const ReportsPage: React.FC = () => {
   }, [run, protocol, brokenEvidenceRefs, savedRevision]);
 
   const handleOpenNarrativeConsent = async () => {
-    if (!passport) {
+    if (!passport || !run) {
       showToast('Strict passport must be valid before requesting cloud narrative.');
       return;
     }
@@ -101,9 +101,11 @@ export const ReportsPage: React.FC = () => {
     try {
       const minimized = minimizePassport(passport);
       const narrativePrompt = buildReportNarrativePrompt(JSON.stringify(minimized));
+      const modelName = firebase.config.cloudModel || 'gemini-2.5-flash';
+      const exactRequest = serializeCloudRequest(narrativePrompt, modelName, firebase.config.projectId || '');
       const prep = await requestCloudConsent(
-        { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
-        serializeCloudRequest(narrativePrompt, firebase.config.cloudModel || 'gemini-2.5-flash', firebase.config.projectId || '')
+        { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD', modelName },
+        exactRequest
       );
 
       setConsentPreview({
@@ -118,7 +120,10 @@ export const ReportsPage: React.FC = () => {
   };
 
   const handleApproveAndGenerateNarrative = async () => {
-    if (!consentPreview || consentPreview.revisionId !== savedRevision?.id) return;
+    if (!consentPreview || !run || consentPreview.revisionId !== savedRevision?.id) {
+      setNarrativeError('Run context or revision changed. Please re-verify consent for the active experiment.');
+      return;
+    }
     setIsNarrativeLoading(true);
     setNarrativeError(null);
 
@@ -135,7 +140,7 @@ export const ReportsPage: React.FC = () => {
       );
 
       if (res.success) {
-        setNarrativeRecord({revisionId: consentPreview.revisionId, text: res.sanitizedText, source: res.source});
+        setNarrativeRecord({ revisionId: consentPreview.revisionId, text: res.sanitizedText, source: res.source });
         showToast(res.source === 'in_cloud' ? 'Cloud documentation narrative generated.' : 'Narrative generated; inference source unverified.');
         setConsentPreview(null);
       } else {

@@ -150,15 +150,22 @@ describe('Milestone UI Integration Tests', () => {
     const manualBtn = screen.getByRole('button', { name: /Manual comparison/i });
     fireEvent.click(manualBtn);
 
-    // Enter two distinct independent readings
     const inputs = screen.getAllByRole('spinbutton');
+    const verifyBtn = screen.getByRole('button', { name: /Verify reading agreement/i });
+
+    // Verify blank inputs are rejected rather than treated as 0
+    fireEvent.change(inputs[0], { target: { value: '' } });
+    fireEvent.change(inputs[1], { target: { value: '' } });
+    fireEvent.click(verifyBtn);
+    expect(screen.getByText(/blank inputs are not accepted/i)).toBeDefined();
+
+    // Enter two distinct independent readings
     // First input: recorded trial
     fireEvent.change(inputs[0], { target: { value: '2.00' } });
     // Second input: manual bench reference
     fireEvent.change(inputs[1], { target: { value: '2.50' } });
 
     // Verify reading agreement without sameObservation checked -> review_required
-    const verifyBtn = screen.getByRole('button', { name: /Verify reading agreement/i });
     fireEvent.click(verifyBtn);
     expect(screen.getByText(/Confirm the photo refers to the same observation/i)).toBeDefined();
 
@@ -167,7 +174,7 @@ describe('Milestone UI Integration Tests', () => {
     fireEvent.click(checkbox);
     fireEvent.click(verifyBtn);
 
-    // Shows discrepancy because 2.00V vs 2.50V exceeds 2% tolerance
+    // Shows discrepancy because 2.00V vs 2.50V exceeds tolerance
     expect(screen.getByText(/DISCREPANCY/i)).toBeDefined();
   });
 });

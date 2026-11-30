@@ -19,6 +19,7 @@ export interface FirebaseSystemState {
   appCheck: AppCheck | null;
   ai: ReturnType<typeof getAI> | null;
   status: 'UNINITIALIZED' | 'CONFIG_STANDBY' | 'INITIALIZED' | 'ERROR';
+  appCheckStatus?: 'ACTIVE' | 'ERROR' | 'UNINITIALIZED';
   error?: string;
   config: FirebaseEnvironmentConfig;
 }
@@ -62,6 +63,7 @@ export function initFirebaseSystem(config: FirebaseEnvironmentConfig): FirebaseS
 
     let appCheck: AppCheck | null = null;
     let appCheckError: string | undefined = undefined;
+    let appCheckStatus: 'ACTIVE' | 'ERROR' | 'UNINITIALIZED' = 'UNINITIALIZED';
 
     if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
       try {
@@ -78,9 +80,11 @@ export function initFirebaseSystem(config: FirebaseEnvironmentConfig): FirebaseS
             provider: new ReCaptchaEnterpriseProvider(siteKey),
             isTokenAutoRefreshEnabled: true,
           });
+          appCheckStatus = 'ACTIVE';
         }
       } catch (acErr: any) {
         appCheckError = acErr?.message || String(acErr);
+        appCheckStatus = 'ERROR';
         console.warn('App Check initialization note:', appCheckError);
       }
     }
@@ -92,6 +96,7 @@ export function initFirebaseSystem(config: FirebaseEnvironmentConfig): FirebaseS
       appCheck,
       ai,
       status: 'INITIALIZED',
+      appCheckStatus,
       error: appCheckError,
       config,
     };

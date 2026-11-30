@@ -160,7 +160,7 @@ export const ExperimentWorkspacePage: React.FC = () => {
               <MeasureTable
                 measurements={run.measurements}
                 nominalOhm={protocol?.nominal ?? (Number(run.resistor) || 220)}
-                tolerancePercent={5}
+                tolerancePercent={protocol?.tolerancePercent ?? 5}
                 onUpdate={(trialId, field, value) => updateMeasurement(run.id, trialId, field, value)}
                 onAdd={() => addTrial(run.id)}
                 onRemove={(trialId) => removeTrial(run.id, trialId)}

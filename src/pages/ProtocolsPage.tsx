@@ -52,9 +52,9 @@ export const ProtocolsPage: React.FC = () => {
       version: '1.0',
       description: description.trim() || 'Laboratory experimental protocol specification.',
       steps,
-      requiredTrials: Number(requiredTrials),
-      nominal: Number(nominal),
-      tolerancePercent: Number(tolerancePercent),
+      requiredTrials: Number(requiredTrials) || 3,
+      nominal: Number(nominal) || 220,
+      tolerancePercent: tolerancePercent.trim() !== '' && !isNaN(Number(tolerancePercent)) ? Number(tolerancePercent) : 5,
     });
     setIsNewOpen(false);
     setParsedSteps(null);

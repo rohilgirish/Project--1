@@ -13,17 +13,19 @@ import { parseModelJson, InstrumentExtraction, InstrumentExtractionSchema, Measu
 import { compareInstrumentEvidence } from '../../features/intelligence/verification';
 
 interface EvidenceCardProps {
-  item: EvidenceItem;
+  item: EvidenceItem & { runId?: string };
+  runId?: string;
   onDelete?: () => void;
 }
 
-export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) => {
-  const { firebase, showToast } = useWorkspace();
+export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, runId, onDelete }) => {
+  const { firebase, showToast, getRun, updateRun } = useWorkspace();
+  const effectiveRunId = runId || item.runId;
   const isImage = item.type.startsWith('image/');
 
-  // Multimodal extraction state
+  // Multimodal extraction state initialized from persisted item.extracted if present
   const [isExtracting, setIsExtracting] = useState(false);
-  const [extractedData, setExtractedData] = useState<InstrumentExtraction | null>(null);
+  const [extractedData, setExtractedData] = useState<InstrumentExtraction | null>(item.extracted || null);
   const [extractionBlockedNote, setExtractionBlockedNote] = useState<string | null>(null);
   const [isInitializingModel, setIsInitializingModel] = useState(false);
 
@@ -34,6 +36,8 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
   const [recordedUnit, setRecordedUnit] = useState<MeasurementUnit>('V');
   const [manualBenchValue, setManualBenchValue] = useState('');
   const [manualBenchUnit, setManualBenchUnit] = useState<MeasurementUnit>('V');
+  const [relTolerancePercent, setRelTolerancePercent] = useState('2.0');
+  const [absToleranceBase, setAbsToleranceBase] = useState('0.05');
   const [sameObservation, setSameObservation] = useState(false);
   const [comparisonVerdict, setComparisonVerdict] = useState<{
     status: 'consistent' | 'discrepancy' | 'review_required';
@@ -97,6 +101,17 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
       if (parsed.ok) {
         setExtractedData(parsed.value);
         showToast(`Extracted instrument: ${parsed.value.instrumentType}`);
+
+        // Persist extracted data to evidence item in run if run is available
+        if (effectiveRunId) {
+          const currentRun = getRun(effectiveRunId);
+          if (currentRun) {
+            const updatedEvidence = currentRun.evidence.map((ev) =>
+              ev.id === item.id ? { ...ev, extracted: parsed.value } : ev
+            );
+            updateRun({ ...currentRun, evidence: updatedEvidence });
+          }
+        }
       } else {
         setExtractionBlockedNote(`Extraction validation failed: ${parsed.error}`);
       }
@@ -125,6 +140,24 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
   const handleRunComparison = () => {
     setComparisonVerdict(null);
 
+    // Validate relative and absolute tolerances
+    const relTol = Number(relTolerancePercent);
+    const absTol = Number(absToleranceBase);
+    if (!relTolerancePercent.trim() || !Number.isFinite(relTol) || relTol < 0) {
+      setComparisonVerdict({
+        status: 'review_required',
+        reason: 'Enter a valid non-negative relative tolerance percentage.',
+      });
+      return;
+    }
+    if (!absToleranceBase.trim() || !Number.isFinite(absTol) || absTol < 0) {
+      setComparisonVerdict({
+        status: 'review_required',
+        reason: 'Enter a valid non-negative absolute tolerance value.',
+      });
+      return;
+    }
+
     if (comparisonMode === 'extracted') {
       if (!extractedData) {
         setComparisonVerdict({
@@ -138,7 +171,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
       if (!recordedValue.trim() || !Number.isFinite(parsedVal)) {
         setComparisonVerdict({
           status: 'review_required',
-          reason: 'Enter a valid numeric recorded trial observation.',
+          reason: 'Enter a valid numeric recorded trial observation (blank inputs are not accepted).',
         });
         return;
       }
@@ -147,8 +180,8 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
         evidence: extractedData,
         recorded: { value: parsedVal, unit: recordedUnit },
         sameObservation,
-        relativeTolerancePercent: 2.0,
-        absoluteToleranceInBaseUnit: 0.05,
+        relativeTolerancePercent: relTol,
+        absoluteToleranceInBaseUnit: absTol,
       });
 
       setComparisonVerdict(res);
@@ -159,7 +192,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
       if (!recordedValue.trim() || !manualBenchValue.trim() || !Number.isFinite(val1) || !Number.isFinite(val2)) {
         setComparisonVerdict({
           status: 'review_required',
-          reason: 'Enter two valid numeric readings to compare manually.',
+          reason: 'Enter two valid numeric readings to compare manually (blank inputs are not accepted).',
         });
         return;
       }
@@ -177,12 +210,39 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
         evidence: syntheticEvidence,
         recorded: { value: val1, unit: recordedUnit },
         sameObservation,
-        relativeTolerancePercent: 2.0,
-        absoluteToleranceInBaseUnit: 0.05,
+        relativeTolerancePercent: relTol,
+        absoluteToleranceInBaseUnit: absTol,
       });
 
       setComparisonVerdict(res);
     }
+  };
+
+  const handlePersistFinding = () => {
+    if (!effectiveRunId || !comparisonVerdict) return;
+    const currentRun = getRun(effectiveRunId);
+    if (!currentRun) return;
+
+    const findingId = `disc-${item.id}`;
+    const existing = currentRun.findings.find((f) => f.id === findingId);
+    const updatedFindings = existing
+      ? currentRun.findings.map((f) =>
+          f.id === findingId ? { ...f, detail: comparisonVerdict.reason, status: 'Open' as const } : f
+        )
+      : [
+          ...currentRun.findings,
+          {
+            id: findingId,
+            step: item.step || 'S4',
+            title: `Evidence Discrepancy (${item.name || item.id})`,
+            detail: comparisonVerdict.reason,
+            status: 'Open' as const,
+            source: 'AI semantic check' as const,
+            evidenceIds: [item.id],
+          },
+        ];
+    updateRun({ ...currentRun, findings: updatedFindings });
+    showToast(`Persisted discrepancy finding for ${item.id}`);
   };
 
   return (
@@ -300,7 +360,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
                 type="button"
                 className={`btn ${comparisonMode === 'extracted' ? 'primary' : 'ghost'}`}
                 style={{ fontSize: '10px', padding: '2px 6px' }}
-                onClick={() => setComparisonMode('extracted')}
+                onClick={() => { setComparisonMode('extracted'); setComparisonVerdict(null); }}
               >
                 AI Extracted
               </button>
@@ -308,7 +368,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
                 type="button"
                 className={`btn ${comparisonMode === 'manual' ? 'primary' : 'ghost'}`}
                 style={{ fontSize: '10px', padding: '2px 6px' }}
-                onClick={() => setComparisonMode('manual')}
+                onClick={() => { setComparisonMode('manual'); setComparisonVerdict(null); }}
               >
                 Manual comparison
               </button>
@@ -322,13 +382,13 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
                 type="number"
                 step="any"
                 value={recordedValue}
-                onChange={(e) => setRecordedValue(e.target.value)}
+                onChange={(e) => { setRecordedValue(e.target.value); setComparisonVerdict(null); }}
                 style={{ width: '65px', padding: '2px 4px', fontSize: '11px' }}
                 placeholder="e.g. 2.00"
               />
               <select
                 value={recordedUnit}
-                onChange={(e) => setRecordedUnit(e.target.value as MeasurementUnit)}
+                onChange={(e) => { setRecordedUnit(e.target.value as MeasurementUnit); setComparisonVerdict(null); }}
                 style={{ width: '55px', padding: '2px 4px', fontSize: '11px' }}
               >
                 <option value="V">V</option>
@@ -349,13 +409,13 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
                     type="number"
                     step="any"
                     value={manualBenchValue}
-                    onChange={(e) => setManualBenchValue(e.target.value)}
+                    onChange={(e) => { setManualBenchValue(e.target.value); setComparisonVerdict(null); }}
                     style={{ width: '65px', padding: '2px 4px', fontSize: '11px' }}
                     placeholder="e.g. 2.02"
                   />
                   <select
                     value={manualBenchUnit}
-                    onChange={(e) => setManualBenchUnit(e.target.value as MeasurementUnit)}
+                    onChange={(e) => { setManualBenchUnit(e.target.value as MeasurementUnit); setComparisonVerdict(null); }}
                     style={{ width: '55px', padding: '2px 4px', fontSize: '11px' }}
                   >
                     <option value="V">V</option>
@@ -368,12 +428,35 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
               </>
             )}
 
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '6px', fontSize: '10px' }}>
+              <div>
+                <label style={{ display: 'block' }}>Rel Tol (%):</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={relTolerancePercent}
+                  onChange={(e) => { setRelTolerancePercent(e.target.value); setComparisonVerdict(null); }}
+                  style={{ width: '48px', padding: '1px 3px', fontSize: '10px' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block' }}>Abs Tol:</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={absToleranceBase}
+                  onChange={(e) => { setAbsToleranceBase(e.target.value); setComparisonVerdict(null); }}
+                  style={{ width: '48px', padding: '1px 3px', fontSize: '10px' }}
+                />
+              </div>
+            </div>
+
             <div style={{ marginBottom: '6px' }}>
               <label style={{ fontSize: '10px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <input
                   type="checkbox"
                   checked={sameObservation}
-                  onChange={(e) => setSameObservation(e.target.checked)}
+                  onChange={(e) => { setSameObservation(e.target.checked); setComparisonVerdict(null); }}
                 />
                 Confirm photograph and observation refer to exact same event
               </label>
@@ -411,6 +494,16 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
                 <strong>{comparisonVerdict.status.toUpperCase()}:</strong> {comparisonVerdict.reason}
                 {comparisonVerdict.absoluteDifference !== undefined && (
                   <div>Delta: {comparisonVerdict.absoluteDifference.toFixed(4)} (Allowed: {comparisonVerdict.allowedDifference?.toFixed(4)})</div>
+                )}
+                {effectiveRunId && comparisonVerdict.status !== 'consistent' && (
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    style={{ fontSize: '9px', padding: '2px 4px', marginTop: '4px', width: '100%' }}
+                    onClick={handlePersistFinding}
+                  >
+                    Persist discrepancy finding to run
+                  </button>
                 )}
               </div>
             )}

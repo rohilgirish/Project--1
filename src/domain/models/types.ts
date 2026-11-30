@@ -39,6 +39,7 @@ export interface EvidenceItem {
   dataUrl?: string; // data URL for preview/storage
   step: string; // linked step id e.g. "S4"
   created: string; // ISO 8601
+  extracted?: any; // Instrument extraction result
 }
 
 export type FindingStatus = 'Open' | 'Confirmed' | 'Corrected' | 'Dismissed' | 'Reopened';
@@ -85,6 +86,7 @@ export interface ExperimentRun {
   resistor: string; // nominal resistor value recorded on bench
   settings: string; // instrument configuration
   notes: string; // observation notes
+  revisionNumber?: number; // actual database persisted revision number
   measurements: MeasurementPair[];
   evidence: EvidenceItem[];
   findings: Finding[];

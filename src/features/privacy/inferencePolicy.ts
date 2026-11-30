@@ -3,6 +3,8 @@ export type RequestedMode = 'ONLY_ON_DEVICE' | 'PREFER_ON_DEVICE' | 'ONLY_IN_CLO
 export interface InferenceIntent {
   dataClass: DataClass;
   mode: RequestedMode;
+  modelName?: string;
+  config?: Record<string, any>;
 }
 
 /** Classification must come from the trusted application operation, not model output. */
@@ -32,7 +34,14 @@ export type ConsentGrant = Readonly<{ id: string; digest: string }>;
 
 export async function requestDigest(exactRequest: string, intent: InferenceIntent): Promise<string> {
   if (!globalThis.crypto?.subtle) throw new Error('Web Crypto unavailable; cloud authorization blocked.');
-  const bytes = new TextEncoder().encode(JSON.stringify([intent.dataClass, intent.mode, exactRequest]));
+  const canonicalIntent = [
+    intent.dataClass,
+    intent.mode,
+    intent.modelName || 'default',
+    intent.config ? JSON.stringify(intent.config) : '{}',
+    exactRequest,
+  ];
+  const bytes = new TextEncoder().encode(JSON.stringify(canonicalIntent));
   const hash = await globalThis.crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
 }
@@ -55,7 +64,12 @@ export function createConsentGate(now: () => number = Date.now) {
     const policy = assessInferencePolicy(intent);
     if (!policy.allowed || !policy.requiresConsent) throw new Error(policy.reason);
     if (!exactRequest.trim() || exactRequest.length > 100_000) throw new Error('Invalid or oversized cloud request.');
-    const intentCopy = Object.freeze({ ...intent });
+    const intentCopy = Object.freeze({
+      dataClass: intent.dataClass,
+      mode: intent.mode,
+      modelName: intent.modelName,
+      config: intent.config ? Object.freeze({ ...intent.config }) : undefined,
+    });
     if (!globalThis.crypto?.randomUUID) throw new Error('Secure consent identifiers unavailable.');
     const digest = await requestDigest(exactRequest, intentCopy);
     if (generation !== epoch) throw new Error('Preview superseded.');
@@ -79,7 +93,9 @@ export function createConsentGate(now: () => number = Date.now) {
         now() >= p.expiresAt || exactRequest !== p.exactRequest ||
         p.intent.mode !== intent.mode || p.intent.dataClass !== intent.dataClass)
       throw new Error('Cloud consent missing, expired, reused or changed.');
-    if (await requestDigest(exactRequest, intent) !== p.digest || a.digest !== p.digest)
+    if (p.intent.modelName && intent.modelName && p.intent.modelName !== intent.modelName)
+      throw new Error('Cloud consent model mismatch.');
+    if (await requestDigest(exactRequest, p.intent) !== p.digest || a.digest !== p.digest)
       throw new Error('Cloud request digest mismatch.');
     if (generation !== epoch || now() >= p.expiresAt) throw new Error('Cloud consent revoked, superseded or expired.');
   }

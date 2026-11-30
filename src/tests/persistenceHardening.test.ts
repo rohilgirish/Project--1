@@ -261,5 +261,57 @@ describe('Phase 3 Hardening & Issue #3 Remediation Suite', () => {
       })
     ).rejects.toThrow('Cannot overwrite immutable protocol version record');
   });
+
+  it('9. Correctly allocates revision numbers beyond 9 revisions without lexicographic collision', async () => {
+    const initialWorkspace = await adapter.loadWorkspace();
+
+    // Perform 11 sequential saves to push revisions through 2 to 12
+    let currentWorkspace = initialWorkspace;
+    for (let i = 1; i <= 11; i++) {
+      currentWorkspace = {
+        ...currentWorkspace,
+        runs: currentWorkspace.runs.map((r) =>
+          r.id === 'LT-001' ? { ...r, notes: `Revision iteration ${i}` } : r
+        ),
+      };
+      await adapter.saveWorkspace(currentWorkspace);
+    }
+
+    const revs = await testDb.runRevisions.where('runId').equals('LT-001').toArray();
+    // Verify that revisions 10, 11, 12 exist and have distinct sequential revision numbers
+    const revNumbers = revs.map((r) => r.revisionNumber).sort((a, b) => a - b);
+    expect(revNumbers).toContain(10);
+    expect(revNumbers).toContain(11);
+    expect(revNumbers).toContain(12);
+
+    // Verify all revision IDs are unique and no ID was overwritten
+    const revIds = new Set(revs.map((r) => r.id));
+    expect(revIds.size).toBe(revs.length);
+    expect(revIds.has('REV-LT-001-10')).toBe(true);
+    expect(revIds.has('REV-LT-001-11')).toBe(true);
+    expect(revIds.has('REV-LT-001-12')).toBe(true);
+  });
+
+  it('10. Full workspace export and importJson faithfully restores historical revisions and versions', async () => {
+    // Generate a full backup JSON string
+    const backupJson = await adapter.exportJson();
+    expect(backupJson).toContain('historicalRevisions');
+    expect(backupJson).toContain('historicalVersions');
+
+    // Wipe the database
+    await testDb.runRevisions.clear();
+    await testDb.protocolVersions.clear();
+    expect((await testDb.runRevisions.toArray()).length).toBe(0);
+
+    // Import the backup bundle
+    const restored = await adapter.importJson(backupJson);
+    expect(restored.runs.length).toBeGreaterThan(0);
+
+    // Verify historical tables are completely restored
+    const restoredRevs = await testDb.runRevisions.toArray();
+    const restoredVersions = await testDb.protocolVersions.toArray();
+    expect(restoredRevs.length).toBeGreaterThan(0);
+    expect(restoredVersions.length).toBeGreaterThan(0);
+  });
 });
 

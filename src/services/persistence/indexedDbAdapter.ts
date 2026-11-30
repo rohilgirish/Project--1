@@ -192,6 +192,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           resistor: r.resistor,
           settings: r.settings,
           notes: r.notes,
+          revisionNumber: r.revisionNumber || 1,
           measurements: runMeasurements,
           evidence: runEvidence,
           findings: runFindings,
@@ -442,7 +443,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
 
         // Runs and atomic revision increments
         for (const r of preparedRuns) {
-          // Strictly atomic revision number allocation inside transaction
+          // Strictly atomic revision number allocation inside transaction using numeric max (surpassing lexicographic limits beyond 9 revisions)
           const currentRunRecord = await this.db.runs.get(r.run.id);
           const existingRevisions = await this.db.runRevisions.where('runId').equals(r.run.id).toArray();
           const nextRev = existingRevisions.reduce((max, rev) => Math.max(max, rev.revisionNumber), currentRunRecord?.revisionNumber ?? 0) + 1;
@@ -525,21 +526,52 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
   }
 
   /**
-   * Validates and imports a JSON backup, restoring all tables and historical versions.
+   * Validates and imports a JSON backup, restoring all tables, historical versions, revisions, and reports.
    */
   public async importJson(jsonStr: string): Promise<WorkspaceState> {
     const parsed = JSON.parse(jsonStr);
 
     let workspace: WorkspaceState;
+    let bundle: FullWorkspaceExportBundle | null = null;
     if (parsed && typeof parsed === 'object' && 'workspace' in parsed) {
-      // Full export bundle
-      const bundle = parsed as FullWorkspaceExportBundle;
+      bundle = parsed as FullWorkspaceExportBundle;
       workspace = WorkspaceStateSchema.parse(bundle.workspace);
     } else {
       workspace = WorkspaceStateSchema.parse(parsed);
     }
 
     await this.migrationService.importWorkspaceToDb(workspace, false);
+
+    // If restoring a full export bundle, restore historical revisions, versions, reports, and inference events
+    if (bundle) {
+      await this.db.transaction(
+        'rw',
+        [this.db.protocolVersions, this.db.runRevisions, this.db.reports, this.db.inferenceEvents],
+        async () => {
+          if (Array.isArray(bundle?.historicalVersions)) {
+            for (const hv of bundle.historicalVersions) {
+              await this.db.protocolVersions.put(hv);
+            }
+          }
+          if (Array.isArray(bundle?.historicalRevisions)) {
+            for (const hr of bundle.historicalRevisions) {
+              await this.db.runRevisions.put(hr);
+            }
+          }
+          if (Array.isArray(bundle?.reports)) {
+            for (const rep of bundle.reports) {
+              await this.db.reports.put(rep);
+            }
+          }
+          if (Array.isArray(bundle?.inferenceEvents)) {
+            for (const ie of bundle.inferenceEvents) {
+              await this.db.inferenceEvents.put(ie);
+            }
+          }
+        }
+      );
+    }
+
     return await this.loadWorkspace();
   }
 
