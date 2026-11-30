@@ -13,8 +13,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@types/katex": "^0.16.8",
     "dexie": "^4.4.7",
     "firebase": "13.4.0",
+    "katex": "^0.19.1",
     "lucide-react": "^1.84.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

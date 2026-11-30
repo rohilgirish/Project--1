@@ -1,11 +1,32 @@
 import React, { useState, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Search, Filter, BookOpen, Archive } from 'lucide-react';
+import {
+  Plus,
+  Search,
+  BookOpen,
+  Archive,
+  LayoutGrid,
+  List,
+  ChevronRight,
+  ChevronLeft,
+  X,
+  Atom,
+  Zap,
+  FlaskConical,
+  Layers,
+  Flame,
+  Radio,
+  Droplets,
+  Activity,
+  Scale,
+  Sparkles,
+} from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { Tag } from '../components/feedback/Tag';
 import { Dialog } from '../components/feedback/Dialog';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
 import { labCases } from '../features/labCatalog/cases';
+import { MathFormula } from '../components/scientific/MathFormula';
 
 export const ExperimentsPage: React.FC = () => {
   const { state, createRun } = useWorkspace();
@@ -16,10 +37,14 @@ export const ExperimentsPage: React.FC = () => {
   const initialTab = searchParams.get('tab') === 'workspace' ? 'workspace' : 'catalogue';
   const [activeTab, setActiveTab] = useState<'catalogue' | 'workspace'>(initialTab);
 
-  // Search & Filter state
+  // View mode for catalogue: 'grid' or 'table'
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+
+  // Search, Discipline Filter, and Sort state
   const initialDiscipline = searchParams.get('discipline') || '';
   const [search, setSearch] = useState('');
   const [discipline, setDiscipline] = useState(initialDiscipline);
+  const [sortBy, setSortBy] = useState<'id' | 'discipline' | 'title'>('discipline');
   const [page, setPage] = useState(0);
 
   // New experiment dialog state
@@ -29,6 +54,32 @@ export const ExperimentsPage: React.FC = () => {
 
   // Available unique disciplines across all 100 cases
   const allDisciplines = useMemo(() => [...new Set(labCases.map((c) => c.discipline))], []);
+
+  // Icon mapping for disciplines
+  const getDisciplineIcon = (d: string) => {
+    switch (d) {
+      case 'Physics & Optical Sciences':
+        return <Atom size={16} />;
+      case 'Electronics & Electrical Engineering':
+        return <Zap size={16} />;
+      case 'Chemistry & Analytical Sciences':
+        return <FlaskConical size={16} />;
+      case 'Materials Science & Characterization':
+        return <Layers size={16} />;
+      case 'Mechanical & Thermal Engineering':
+        return <Flame size={16} />;
+      case 'Signal Processing & Control Systems':
+        return <Radio size={16} />;
+      case 'Environmental Engineering':
+        return <Droplets size={16} />;
+      case 'Biomedical Engineering & Instrumentation':
+        return <Activity size={16} />;
+      case 'Metrology & Quality Assurance':
+        return <Scale size={16} />;
+      default:
+        return <Sparkles size={16} />;
+    }
+  };
 
   // Sorted and filtered multidisciplinary cases
   const sortedAndFilteredCases = useMemo(() => {
@@ -45,17 +96,23 @@ export const ExperimentsPage: React.FC = () => {
       return matchDiscipline && matchSearch;
     });
 
-    // Sort by discipline, then by title (Requirement 4)
     return list.sort((a, b) => {
+      if (sortBy === 'id') {
+        return a.id.localeCompare(b.id);
+      }
+      if (sortBy === 'title') {
+        return a.title.localeCompare(b.title);
+      }
+      // Default: discipline first, then title
       if (a.discipline !== b.discipline) {
         return a.discipline.localeCompare(b.discipline);
       }
       return a.title.localeCompare(b.title);
     });
-  }, [search, discipline]);
+  }, [search, discipline, sortBy]);
 
-  // Pagination for 100 cases
-  const pageSize = 20;
+  // Pagination for 100 cases (grid: 24, table: 20)
+  const pageSize = viewMode === 'grid' ? 24 : 20;
   const maxPage = Math.max(0, Math.ceil(sortedAndFilteredCases.length / pageSize) - 1);
   const activePage = Math.min(page, maxPage);
   const paginatedCases = sortedAndFilteredCases.slice(activePage * pageSize, (activePage + 1) * pageSize);
@@ -81,10 +138,11 @@ export const ExperimentsPage: React.FC = () => {
   };
 
   const handleDisciplineChange = (d: string) => {
-    setDiscipline(d);
+    const next = discipline === d ? '' : d;
+    setDiscipline(next);
     setPage(0);
-    if (d) {
-      searchParams.set('discipline', d);
+    if (next) {
+      searchParams.set('discipline', next);
     } else {
       searchParams.delete('discipline');
     }
@@ -104,7 +162,15 @@ export const ExperimentsPage: React.FC = () => {
         </div>
 
         <div className="btns">
-          <div style={{ display: 'inline-flex', background: 'var(--paper)', border: '1px solid var(--line)', borderRadius: '5px', padding: '2px' }}>
+          <div
+            style={{
+              display: 'inline-flex',
+              background: 'var(--paper)',
+              border: '1px solid var(--line)',
+              borderRadius: 'var(--radius)',
+              padding: '2px',
+            }}
+          >
             <button
               className={`btn ${activeTab === 'catalogue' ? 'primary' : 'ghost'}`}
               style={{ padding: '6px 14px', fontSize: '13px' }}
@@ -140,54 +206,11 @@ export const ExperimentsPage: React.FC = () => {
 
       {activeTab === 'catalogue' && (
         <>
-          <div className="catalog-metrics" aria-label="Catalogue summary">
-            <div><strong>{labCases.length}</strong><span>Experiment cases</span></div>
-            <div><strong>{allDisciplines.length}</strong><span>Scientific disciplines</span></div>
-            <div><strong>{labCases.length * 3}</strong><span>Synthetic trials</span></div>
-          </div>
-          <p className="catalog-note">Synthetic teaching data. Reference values and tolerances are illustrative, not certification criteria.</p>
-
-          {/* Search, Discipline Filters, and Count */}
-          <div className="section" style={{ padding: '16px', marginBottom: '16px' }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1', minWidth: '260px' }}>
-                <Search size={16} style={{ color: 'var(--muted)' }} />
-                <input
-                  type="text"
-                  aria-label="Search experiment catalogue" placeholder="Search experiments, IDs or formulas"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(0);
-                  }}
-                  style={{ width: '100%' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Filter size={15} style={{ color: 'var(--muted)' }} />
-                <select
-                  aria-label="Filter by discipline" value={discipline}
-                  onChange={(e) => handleDisciplineChange(e.target.value)}
-                  className="catalog-select"
-                >
-                  <option value="">All 9 Disciplines ({labCases.length})</option>
-                  {[...allDisciplines].sort().map((d) => {
-                    const count = labCases.filter((c) => c.discipline === d).length;
-                    return (
-                      <option key={d} value={d}>
-                        {d} ({count})
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-            </div>
-
-            <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="small muted">
-                Showing {sortedAndFilteredCases.length} of {labCases.length} multidisciplinary experiments
-                {discipline ? ` in ${discipline}` : ''}
+          {/* Nine Visual Discipline Cards at Top of Library */}
+          <div style={{ marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+              <span className="eyebrow" style={{ color: 'var(--muted)', margin: 0 }}>
+                Filter by scientific discipline
               </span>
               {discipline && (
                 <button
@@ -195,195 +218,358 @@ export const ExperimentsPage: React.FC = () => {
                   style={{ fontSize: '11px', padding: '2px 8px' }}
                   onClick={() => handleDisciplineChange('')}
                 >
-                  Clear discipline filter
+                  <X size={12} style={{ marginRight: '4px' }} />
+                  <span>Show all 100 cases</span>
                 </button>
               )}
             </div>
+
+            <div className="discipline-grid" style={{ marginBottom: '16px' }}>
+              {allDisciplines.map((d) => {
+                const count = labCases.filter((c) => c.discipline === d).length;
+                const isSelected = discipline === d;
+                return (
+                  <div
+                    key={d}
+                    className={`discipline-card ${isSelected ? 'active' : ''}`}
+                    onClick={() => handleDisciplineChange(d)}
+                  >
+                    <div className="discipline-card-left">
+                      <div className="discipline-icon-wrap">{getDisciplineIcon(d)}</div>
+                      <div className="discipline-name" style={{ fontWeight: isSelected ? 600 : 500 }}>
+                        {d}
+                      </div>
+                    </div>
+                    <span className="discipline-count-pill">{count}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Catalogue Table */}
-          <div className="section">
-            <div className="table-wrap">
-              <table className="catalog-table">
-                <thead>
-                  <tr>
-                    <th>Experiment</th>
-                    <th>Discipline</th>
-                    <th>Calculation</th>
-                    <th>Synthetic reference</th>
-                    <th>Evidence Review Focus</th>
-                    <th style={{ width: '80px' }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedCases.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', padding: '24px' }} className="muted">
-                        No experiment cases match the search criteria.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedCases.map((c) => (
-                      <tr key={c.id} className="click" onClick={() => navigate(`/experiments/${c.id}`)}>
-                        <td>
-                          <div className="table-name">{c.title}</div>
-                          <div className="mono small muted">{c.id}</div>
-                        </td>
-                        <td>
-                          <Tag variant="default">{c.discipline}</Tag>
-                        </td>
-                        <td className="catalog-formula">{c.formula}</td>
-                        <td className="catalog-reference"><strong>{c.target} {c.unit === 'dimensionless' ? '' : c.unit}</strong><span>±{c.tolerance}{c.toleranceKind === 'percent' ? '% relative' : ' ' + (c.unit === 'dimensionless' ? '' : c.unit) + ' absolute'}</span></td>
-                        <td className="small muted" style={{ maxWidth: '320px' }}>
-                          {c.note}
-                        </td>
-                        <td>
-                          <Link
-                            to={`/experiments/${c.id}`}
-                            className="btn ghost catalog-open"
-                            aria-label={'Open ' + c.title}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            Open
-                          </Link>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+          {/* Search, Filter, Sort & View Toggle Controls */}
+          <div
+            className="section"
+            style={{
+              padding: '16px',
+              marginBottom: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '12px',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              {/* Search input */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1', minWidth: '260px' }}>
+                <Search size={16} style={{ color: 'var(--muted)' }} />
+                <input
+                  type="text"
+                  aria-label="Search experiment catalogue"
+                  placeholder="Search experiments by title, ID or formula..."
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(0);
+                  }}
+                  style={{ width: '100%' }}
+                />
+                {search && (
+                  <button
+                    onClick={() => setSearch('')}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)' }}
+                    aria-label="Clear search"
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
 
-            {/* Pagination Controls */}
-            {maxPage > 0 && (
-              <div
-                className="btns"
-                style={{
-                  padding: '12px 16px',
-                  justifyContent: 'space-between',
-                  borderTop: '1px solid var(--line)',
-                  alignItems: 'center',
-                }}
-              >
-                <button
-                  className="btn ghost"
-                  disabled={activePage === 0}
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+              {/* Sort selector */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span className="small muted">Sort by:</span>
+                <select
+                  aria-label="Sort experiments"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'id' | 'discipline' | 'title')}
+                  style={{ fontSize: '13px', padding: '6px 10px', borderRadius: 'var(--radius)' }}
                 >
-                  Previous
+                  <option value="discipline">Discipline (Default)</option>
+                  <option value="id">Experiment ID (LAB-001…)</option>
+                  <option value="title">Title (A-Z)</option>
+                </select>
+              </div>
+
+              {/* Grid / Table View Mode Toggle */}
+              <div className="view-toggle" role="group" aria-label="View mode toggle">
+                <button
+                  className={`view-toggle-btn ${viewMode === 'grid' ? 'active' : ''}`}
+                  onClick={() => setViewMode('grid')}
+                  aria-label="Grid view"
+                >
+                  <LayoutGrid size={14} />
+                  <span>Grid</span>
                 </button>
-                <span className="small muted">
-                  Page {activePage + 1} of {maxPage + 1} ({sortedAndFilteredCases.length} cases)
-                </span>
                 <button
-                  className="btn ghost"
-                  disabled={activePage >= maxPage}
-                  onClick={() => setPage((p) => Math.min(maxPage, p + 1))}
+                  className={`view-toggle-btn ${viewMode === 'table' ? 'active' : ''}`}
+                  onClick={() => setViewMode('table')}
+                  aria-label="Table view"
                 >
-                  Next
+                  <List size={14} />
+                  <span>Table</span>
                 </button>
               </div>
-            )}
-          </div>
-        </>
-      )}
+            </div>
 
-      {activeTab === 'workspace' && (
-        <>
-          <div className="section" style={{ padding: '12px 16px', marginBottom: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Search size={16} style={{ color: 'var(--muted)' }} />
-              <input
-                type="text"
-                placeholder="Search experiments by title, ID, or status..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ border: 'none', background: 'transparent', padding: '4px', width: '100%' }}
-              />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '4px' }}>
+              <span className="small muted">
+                Showing {sortedAndFilteredCases.length} of {labCases.length} benchmark experiments
+                {discipline ? ` in ${discipline}` : ''}
+              </span>
+              <span className="small muted">
+                Page {activePage + 1} of {maxPage + 1}
+              </span>
             </div>
           </div>
 
-          <div className="section">
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Experiment</th>
-                    <th>Protocol</th>
-                    <th>Documentation</th>
-                    <th>Category</th>
-                    <th>Created</th>
-                    <th>Status</th>
-                    <th style={{ width: '80px' }}></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRuns.length === 0 ? (
+          {/* Grid View */}
+          {viewMode === 'grid' ? (
+            <div className="experiment-cards-grid">
+              {paginatedCases.length === 0 ? (
+                <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '40px' }} className="muted">
+                  No experiment cases match the search criteria.
+                </div>
+              ) : (
+                paginatedCases.map((c) => (
+                  <Link key={c.id} to={`/experiments/${c.id}`} className="experiment-card">
+                    <div>
+                      <div className="experiment-card-head">
+                        <span className="experiment-id-pill">{c.id}</span>
+                        <span className="experiment-discipline-badge">{c.discipline}</span>
+                      </div>
+
+                      <h3 className="experiment-card-title" style={{ marginTop: '10px' }}>
+                        {c.title}
+                      </h3>
+                    </div>
+
+                    <div className="experiment-card-formula">
+                      <MathFormula formula={c.formula} />
+                    </div>
+
+                    <div className="small muted" style={{ lineHeight: 1.45, fontSize: '12px', minHeight: '36px' }}>
+                      {c.note.length > 95 ? c.note.slice(0, 95) + '…' : c.note}
+                    </div>
+
+                    <div className="experiment-card-footer">
+                      <div className="experiment-card-ref">
+                        <span className="experiment-card-ref-label">Target:</span>
+                        <span className="experiment-card-ref-val">
+                          {c.target} {c.unit === 'dimensionless' ? '' : c.unit} (±{c.tolerance}
+                          {c.toleranceKind === 'percent' ? '%' : ''})
+                        </span>
+                      </div>
+                      <div className="experiment-card-arrow">
+                        <ChevronRight size={16} />
+                      </div>
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+          ) : (
+            /* Table View */
+            <div className="section">
+              <div className="table-wrap">
+                <table className="catalog-table">
+                  <thead>
                     <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: '24px' }} className="muted">
-                        No workspace runs found.
-                      </td>
+                      <th>Experiment</th>
+                      <th>Discipline</th>
+                      <th>Calculation / Formula</th>
+                      <th>Synthetic Reference</th>
+                      <th>Evidence Focus</th>
+                      <th style={{ width: '80px' }}>Action</th>
                     </tr>
-                  ) : (
-                    filteredRuns.map((r) => {
-                      const comp = calculateCompleteness(r.checks);
-                      const isLegacy = ['LT-001','LT-002'].includes(r.id);
-                      return (
-                        <tr
-                          key={r.id}
-                          className="click"
-                          onClick={() => navigate(`/runs/${r.id}`)}
-                        >
+                  </thead>
+                  <tbody>
+                    {paginatedCases.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} style={{ textAlign: 'center', padding: '24px' }} className="muted">
+                          No experiment cases match the search criteria.
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedCases.map((c) => (
+                        <tr key={c.id} className="click" onClick={() => navigate(`/experiments/${c.id}`)}>
                           <td>
-                            <div className="table-name">{r.title}</div>
-                            <div className="mono small muted">{r.id}</div>
-                          </td>
-                          <td>
-                            <Tag variant="default">v{r.protocolVersion}</Tag>
-                          </td>
-                          <td className="mono">
-                            {comp.done}/{comp.total} ({comp.percent}%)
+                            <div className="table-name" style={{ fontWeight: 600 }}>{c.title}</div>
+                            <div className="mono small muted">{c.id}</div>
                           </td>
                           <td>
-                            {isLegacy ? (
-                              <Tag variant="warn">Legacy Demo</Tag>
-                            ) : (
-                              <Tag variant="ok">Workspace Record</Tag>
-                            )}
+                            <Tag variant="default">{c.discipline}</Tag>
                           </td>
-                          <td className="small muted">
-                            {new Date(r.created).toLocaleDateString(undefined, {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric',
-                            })}
+                          <td className="catalog-formula">
+                            <MathFormula formula={c.formula} />
                           </td>
-                          <td>
-                            <Tag variant={r.status === 'Completed' ? 'ok' : 'default'}>
-                              {r.status}
-                            </Tag>
+                          <td className="catalog-reference">
+                            <strong>
+                              {c.target} {c.unit === 'dimensionless' ? '' : c.unit}
+                            </strong>
+                            <span>
+                              ±{c.tolerance}
+                              {c.toleranceKind === 'percent'
+                                ? '% relative'
+                                : ' ' + (c.unit === 'dimensionless' ? '' : c.unit) + ' absolute'}
+                            </span>
+                          </td>
+                          <td className="small muted" style={{ maxWidth: '300px' }}>
+                            {c.note}
                           </td>
                           <td>
                             <Link
-                              to={`/runs/${r.id}`}
-                              className="btn ghost"
-                              style={{ fontSize: '11px', padding: '3px 8px' }}
+                              to={`/experiments/${c.id}`}
+                              className="btn ghost catalog-open"
+                              aria-label={'Open ' + c.title}
                               onClick={(e) => e.stopPropagation()}
                             >
                               Open
                             </Link>
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* Pagination Navigation */}
+          {maxPage > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                alignItems: 'center',
+                gap: '8px',
+                marginTop: '24px',
+              }}
+            >
+              <button
+                className="btn ghost"
+                disabled={activePage === 0}
+                onClick={() => setPage(Math.max(0, activePage - 1))}
+                style={{ fontSize: '13px', padding: '6px 12px' }}
+                aria-label="Previous page"
+              >
+                <ChevronLeft size={14} style={{ marginRight: '4px' }} />
+                <span>Previous</span>
+              </button>
+
+              <span className="mono small" style={{ padding: '0 8px' }}>
+                Page {activePage + 1} of {maxPage + 1}
+              </span>
+
+              <button
+                className="btn ghost"
+                disabled={activePage >= maxPage}
+                onClick={() => setPage(Math.min(maxPage, activePage + 1))}
+                style={{ fontSize: '13px', padding: '6px 12px' }}
+                aria-label="Next page"
+              >
+                <span>Next</span>
+                <ChevronRight size={14} style={{ marginLeft: '4px' }} />
+              </button>
+            </div>
+          )}
         </>
       )}
 
+      {/* Workspace Runs View */}
+      {activeTab === 'workspace' && (
+        <div className="section" style={{ padding: '20px' }}>
+          <div className="section-head" style={{ marginBottom: '16px' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '16px', fontFamily: 'var(--serif)' }}>Saved Workspace Runs</h2>
+              <p className="small muted" style={{ margin: '4px 0 0' }}>
+                User-created experiment runs with persisted trials, local evidence items, and review records.
+              </p>
+            </div>
+            <button className="btn primary" onClick={() => setIsNewRunOpen(true)}>
+              <Plus size={14} />
+              <span>New run</span>
+            </button>
+          </div>
+
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Run title</th>
+                  <th>Protocol</th>
+                  <th>Documentation</th>
+                  <th>Evidence items</th>
+                  <th>Findings</th>
+                  <th>Status</th>
+                  <th style={{ width: '80px' }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRuns.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '32px' }} className="muted">
+                      No workspace runs found. Click "New run" to start a custom experiment.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredRuns.map((r) => {
+                    const comp = calculateCompleteness(r.checks);
+                    return (
+                      <tr key={r.id} className="click" onClick={() => navigate(`/runs/${r.id}`)}>
+                        <td>
+                          <div className="table-name" style={{ fontWeight: 600 }}>{r.title}</div>
+                          <div className="mono small muted">{r.id}</div>
+                        </td>
+                        <td>
+                          <Tag variant="default">v{r.protocolVersion}</Tag>
+                        </td>
+                        <td className="mono">
+                          {comp.done}/{comp.total} ({comp.percent}%)
+                        </td>
+                        <td className="mono">{r.evidence.length}</td>
+                        <td className="mono">{r.findings?.length || 0}</td>
+                        <td>
+                          <Tag variant={r.status === 'Completed' ? 'ok' : 'default'}>{r.status}</Tag>
+                        </td>
+                        <td>
+                          <Link
+                            to={`/runs/${r.id}`}
+                            className="btn ghost"
+                            style={{ fontSize: '11px', padding: '3px 8px' }}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            Open
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* New Experiment Dialog */}
       <Dialog
         isOpen={isNewRunOpen}
         title="New experiment"
