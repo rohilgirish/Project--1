@@ -18,7 +18,7 @@ A local-first scientific documentation, deterministic verification, and privacy-
 
 <br />
 
-<img src="docs/screenshots/after-landing.jpg" alt="LabTrace AI Hero Landing Page showcasing live deterministic verification and multidisciplinary experiment library" width="100%" />
+<img src="docs/screenshots/readme/landing-desktop.png" alt="LabTrace AI Hero Landing Page showcasing live deterministic verification and multidisciplinary experiment library" width="100%" />
 
 </div>
 
@@ -91,11 +91,11 @@ LabTrace AI addresses these gaps through a local-first IndexedDB architecture, d
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/after-overview.jpg" alt="LabTrace AI Overview Dashboard" width="100%" />
+      <img src="docs/screenshots/readme/overview-desktop.png" alt="LabTrace AI Overview Dashboard" width="100%" />
       <p align="center"><strong>Overview Dashboard</strong> — Displays active runs, documentation completeness metrics, discipline shortcuts, and recent verification logs.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/after-experiments.jpg" alt="100 Multidisciplinary Experiment Catalogue" width="100%" />
+      <img src="docs/screenshots/readme/experiments-desktop.png" alt="100 Multidisciplinary Experiment Catalogue" width="100%" />
       <p align="center"><strong>Experiment Catalogue</strong> — Searchable library of 100 scientific templates across 9 disciplines with governing equations and target tolerances.</p>
     </td>
   </tr>
@@ -106,7 +106,7 @@ LabTrace AI addresses these gaps through a local-first IndexedDB architecture, d
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/after-lab-case.jpg" alt="Individual Experiment Workspace with KaTeX Formula" width="100%" />
+      <img src="docs/screenshots/readme/lab045-overview-desktop.png" alt="Individual Experiment Workspace with KaTeX Formula" width="100%" />
       <p align="center"><strong>Experiment Workspace (LAB-045)</strong> — Renders KaTeX governing equations, synthetic reference targets, tolerance bands, and independent run controls.</p>
     </td>
     <td width="50%" valign="top">
@@ -150,7 +150,7 @@ LabTrace AI addresses these gaps through a local-first IndexedDB architecture, d
       <p align="center"><strong>Scientific Run Comparison</strong> — Blocks cross-quantity arithmetic (e.g., <code>Ω</code> vs <code>W</code>) while preserving metadata and completeness audits.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/after-reports.jpg" alt="Reproducibility Passport Report" width="100%" />
+      <img src="docs/screenshots/readme/reports-desktop.png" alt="Reproducibility Passport Report" width="100%" />
       <p align="center"><strong>Reproducibility Passport</strong> — Revision-linked scientific documentation record with JSON and print/PDF export.</p>
     </td>
   </tr>
