@@ -26,6 +26,7 @@ export const router = createBrowserRouter([
       { path: 'protocols', element: <ProtocolsPage /> },
       { path: 'protocols/:id', element: <ProtocolEditorPage /> },
       { path: 'experiments', element: <ExperimentsPage /> },
+      { path: 'experiments/:id', element: <LabCasePage /> },
       { path: 'lab-catalog', element: <LabCatalogPage /> },
       { path: 'lab-catalog/:id', element: <LabCasePage /> },
       { path: 'runs/:id', element: <ExperimentWorkspacePage /> },

@@ -24,6 +24,7 @@ build/
 debug_token*
 
 # Temporary & Working Files
+.firebase/
 temp_media/
 extracted_spec.txt
 *.log

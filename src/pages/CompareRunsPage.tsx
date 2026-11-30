@@ -9,8 +9,11 @@ import { ReviewStatus } from '../features/review/reviewEngine';
 
 export const CompareRunsPage: React.FC = () => {
   const { state, isHydrating, saveStatus } = useWorkspace();
-  const [runAId, setRunAId] = useState(state.runs[0]?.id || '');
-  const [runBId, setRunBId] = useState(state.runs[1]?.id || state.runs[0]?.id || '');
+  const nonLegacy = state.runs.filter((r) => !r.id.startsWith('LT-00'));
+  const defaultA = nonLegacy[0]?.id || state.runs[0]?.id || '';
+  const defaultB = nonLegacy[1]?.id || state.runs[1]?.id || defaultA;
+  const [runAId, setRunAId] = useState(defaultA);
+  const [runBId, setRunBId] = useState(defaultB);
 
   const runA = state.runs.find((r) => r.id === runAId);
   const runB = state.runs.find((r) => r.id === runBId);
@@ -119,7 +122,7 @@ export const CompareRunsPage: React.FC = () => {
             >
               {state.runs.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.id} · {r.title}
+                  {r.id} · {r.title}{r.id.startsWith('LT-00') ? ' (Legacy Demo)' : ''}
                 </option>
               ))}
             </select>
@@ -134,7 +137,7 @@ export const CompareRunsPage: React.FC = () => {
             >
               {state.runs.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.id} · {r.title}
+                  {r.id} · {r.title}{r.id.startsWith('LT-00') ? ' (Legacy Demo)' : ''}
                 </option>
               ))}
             </select>

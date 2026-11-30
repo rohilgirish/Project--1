@@ -12,7 +12,7 @@ import { Dialog } from '../components/feedback/Dialog';
 
 export const ReportsPage: React.FC = () => {
   const { state, firebase, showToast, saveStatus, isHydrating } = useWorkspace();
-  const defaultRunId = state.runs[0]?.id || '';
+  const defaultRunId = state.runs.find((r) => !r.id.startsWith('LT-00'))?.id || state.runs[0]?.id || '';
   const [selectedRunId, setSelectedRunId] = useState(defaultRunId);
   const activeRunId = selectedRunId || defaultRunId;
 
@@ -216,7 +216,7 @@ export const ReportsPage: React.FC = () => {
             >
               {state.runs.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.id} · {r.title}
+                  {r.id} · {r.title}{r.id.startsWith('LT-00') ? ' (Legacy Demo)' : ''}
                 </option>
               ))}
             </select>

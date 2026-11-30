@@ -4,20 +4,20 @@ import { ArrowRight, CheckCircle2, ShieldCheck, Terminal } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 
 export const LandingPage: React.FC = () => {
-  const { state, firebase } = useWorkspace();
+  const { firebase } = useWorkspace();
 
   return (
-    <div style={{ maxWidth: '840px', margin: '40px auto 0' }}>
+    <div style={{ maxWidth: '880px', margin: '40px auto 0' }}>
       <div style={{ textAlign: 'center', marginBottom: '40px' }}>
         <div className="eyebrow" style={{ color: 'var(--green)', marginBottom: '8px' }}>
-          SCIENTIFIC INTEGRITY & REPRODUCIBILITY
+          LABTRACE AI — SCIENTIFIC EXPERIMENT VERIFICATION & RESEARCH INTEGRITY WORKSPACE
         </div>
         <h1 style={{ fontFamily: 'var(--serif)', fontSize: '38px', fontWeight: 400, lineHeight: 1.15, marginBottom: '16px' }}>
-          Every experiment should be reproducible.
+          From experimental evidence to traceable scientific insights.
         </h1>
-        <p style={{ fontSize: '16px', color: 'var(--muted)', maxWidth: '640px', margin: '0 auto 24px', lineHeight: 1.6 }}>
-          LabTrace is an offline-first experimental evidence intelligence workspace for undergraduate laboratories,
-          combining deterministic mathematical verification with privacy-preserving on-device AI.
+        <p style={{ fontSize: '16px', color: 'var(--muted)', maxWidth: '680px', margin: '0 auto 24px', lineHeight: 1.6 }}>
+          LabTrace AI is an offline-first experimental documentation and verification platform for university laboratories
+          and research environments, combining deterministic mathematical validation across 9 scientific disciplines with privacy-preserving on-device AI.
         </p>
 
         <div className="btns" style={{ justifyContent: 'center' }}>
@@ -25,8 +25,8 @@ export const LandingPage: React.FC = () => {
             <span>Enter research workspace</span>
             <ArrowRight size={16} />
           </Link>
-          <Link to="/runs/LT-001" className="btn ghost" style={{ padding: '9px 18px', fontSize: '14px' }}>
-            <span>Open sample experiment (LT-001)</span>
+          <Link to="/experiments" className="btn ghost" style={{ padding: '9px 18px', fontSize: '14px' }}>
+            <span>Browse 100 experiment cases</span>
           </Link>
         </div>
       </div>
@@ -35,11 +35,11 @@ export const LandingPage: React.FC = () => {
         <div className="section">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
             <CheckCircle2 size={18} style={{ color: 'var(--green)' }} />
-            <h3 style={{ margin: 0 }}>Deterministic Verification Engine</h3>
+            <h3 style={{ margin: 0 }}>Deterministic Scientific Engine</h3>
           </div>
           <p className="small muted">
-            100% reproducible mathematical validation for Ohm's law ($R = 1000 \cdot V / I$), bounds checking,
-            and paired readings without arithmetic hallucination.
+            100% reproducible mathematical verification across optical, chemical, thermal, biomedical, metrological,
+            and electrical disciplines without arithmetic hallucination.
           </p>
         </div>
 
@@ -49,8 +49,8 @@ export const LandingPage: React.FC = () => {
             <h3 style={{ margin: 0 }}>Privacy-Preserving Hybrid Architecture</h3>
           </div>
           <p className="small muted">
-            Sensitive bench photographs and notes remain strictly on-device. Zero network leakage when local AI is absent;
-            cloud inference is reserved for sanitized, consent-bound synthesis.
+            Sensitive bench photographs and observational notes remain strictly on-device in ONLY_ON_DEVICE mode.
+            Zero network leakage; cloud inference is reserved for sanitized, consent-bound synthesis.
           </p>
         </div>
       </div>
@@ -84,9 +84,9 @@ export const LandingPage: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-            <span className="muted">Demonstration Records:</span>
+            <span className="muted">Multidisciplinary Experiment Library:</span>
             <span>
-              {state.runs.length} Runs · {state.protocols.length} Protocols Loaded
+              100 Synthetic Cases across 9 Disciplines · 300 Trial Records
             </span>
           </div>
         </div>
