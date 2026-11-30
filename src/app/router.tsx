@@ -12,6 +12,7 @@ import { ReviewQueuePage } from '../pages/ReviewQueuePage';
 import { CompareRunsPage } from '../pages/CompareRunsPage';
 import { ReportsPage } from '../pages/ReportsPage';
 import { SettingsPage } from '../pages/SettingsPage';
+import { LabCatalogPage, LabCasePage } from '../pages/LabCatalogPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 
 export const router = createBrowserRouter([
@@ -25,6 +26,8 @@ export const router = createBrowserRouter([
       { path: 'protocols', element: <ProtocolsPage /> },
       { path: 'protocols/:id', element: <ProtocolEditorPage /> },
       { path: 'experiments', element: <ExperimentsPage /> },
+      { path: 'lab-catalog', element: <LabCatalogPage /> },
+      { path: 'lab-catalog/:id', element: <LabCasePage /> },
       { path: 'runs/:id', element: <ExperimentWorkspacePage /> },
       { path: 'evidence', element: <EvidenceLibraryPage /> },
       { path: 'review', element: <ReviewQueuePage /> },

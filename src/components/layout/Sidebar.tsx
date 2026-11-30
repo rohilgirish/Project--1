@@ -22,6 +22,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     { to: '/overview', label: 'Overview', icon: LayoutDashboard },
     { to: '/protocols', label: 'Protocols', icon: FileCode2 },
     { to: '/experiments', label: 'Experiments', icon: FlaskConical },
+    { to: '/lab-catalog', label: 'Training experiments', icon: FlaskConical },
     { to: '/evidence', label: 'Evidence library', icon: Paperclip },
     { to: '/review', label: 'Review queue', icon: CheckSquare },
     { to: '/compare', label: 'Compare runs', icon: GitCompare },
