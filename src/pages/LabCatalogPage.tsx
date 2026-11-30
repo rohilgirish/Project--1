@@ -296,6 +296,8 @@ export const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
   }
 
   async function upload(file: File | undefined) {
+    const targetRunId = linkedRun?.id;
+    const targetCaseId = c.id;
     setImage(null);
     setImageName('');
     setResult('');
@@ -311,16 +313,19 @@ export const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
+      if (activeRunIdRef.current !== targetRunId || c.id !== targetCaseId) {
+        return;
+      }
       const data = fullDataUrl.split(',')[1] || '';
       if (!data) throw Error('Empty file');
       setImage({ mimeType: file.type, data });
       setImageName(file.name);
       setError('');
 
-      if (linkedRun) {
+      if (targetRunId) {
         updateCaseRun(
-          linkedRun.id,
-          c.id,
+          targetRunId,
+          targetCaseId,
           draft,
           {
             mimeType: file.type,
@@ -330,7 +335,7 @@ export const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
         );
       } else {
         const newRun = createCaseRun(
-          c.id,
+          targetCaseId,
           draft,
           {
             mimeType: file.type,
@@ -342,7 +347,9 @@ export const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
       }
       showToast(`Attached evidence to workspace: ${file.name}`);
     } catch {
-      setError('Unable to read image.');
+      if (activeRunIdRef.current === targetRunId) {
+        setError('Unable to read image.');
+      }
     }
   }
 

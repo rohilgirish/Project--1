@@ -4,7 +4,7 @@ import { Search, X, Filter } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { Tag } from '../components/feedback/Tag';
 import { Dialog } from '../components/feedback/Dialog';
-import { Finding, FindingStatus } from '../domain/models/types';
+import { Finding, FindingStatus, getDisciplineFilterOptions } from '../domain/models/types';
 import { ReviewAction } from '../features/review/reviewEngine';
 
 interface QueueItem {
@@ -94,14 +94,13 @@ export const ReviewQueuePage: React.FC = () => {
     return items;
   }, [state.runs, state.protocols]);
 
-  const uniqueDisciplines = useMemo(() => [...new Set(queueItems.map((q) => q.discipline))], [queueItems]);
+  const uniqueDisciplines = useMemo(
+    () => getDisciplineFilterOptions(queueItems.map((q) => q.discipline)),
+    [queueItems]
+  );
   const uniqueRuns = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const q of queueItems) {
-      map.set(q.runId, q.runTitle);
-    }
-    return Array.from(map.entries()).map(([id, title]) => ({ id, title }));
-  }, [queueItems]);
+    return state.runs.map((r) => ({ id: r.id, title: r.title }));
+  }, [state.runs]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -113,6 +112,8 @@ export const ReviewQueuePage: React.FC = () => {
       if (!q) return true;
       return (
         item.runId.toLowerCase().includes(q) ||
+        item.runTitle.toLowerCase().includes(q) ||
+        (item.templateId && item.templateId.toLowerCase().includes(q)) ||
         item.title.toLowerCase().includes(q) ||
         item.detail.toLowerCase().includes(q) ||
         item.step.toLowerCase().includes(q) ||

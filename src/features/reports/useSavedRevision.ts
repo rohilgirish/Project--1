@@ -41,8 +41,27 @@ function normalized(run: ExperimentRun) {
           requiredTrials: run.protocolSnapshot.requiredTrials || 3,
         }
       : null,
-    findings: [...(run.findings || [])].map(f => ({ ...f, reviewNote: f.reviewNote || '' })).sort((a,b)=>a.id.localeCompare(b.id)),
-    reviews: [...(run.reviews || [])].sort((a,b)=>a.id.localeCompare(b.id)),
+    findings: [...(run.findings || [])]
+      .map((f) => ({
+        id: f.id,
+        step: f.step,
+        title: f.title,
+        detail: f.detail,
+        status: f.status,
+        reviewNote: f.reviewNote || '',
+        source: f.source || '',
+        evidenceIds: [...(f.evidenceIds || [])].sort(),
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+    reviews: [...(run.reviews || [])]
+      .map((rev) => ({
+        id: rev.id,
+        findingId: rev.findingId,
+        oldStatus: rev.oldStatus || '',
+        newStatus: rev.newStatus,
+        reviewerNote: rev.reviewerNote || '',
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
   };
 }
 

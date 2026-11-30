@@ -21,17 +21,31 @@ import { useWorkspace } from '../state/WorkspaceContext';
 import { StatCard } from '../components/feedback/StatCard';
 import { Tag } from '../components/feedback/Tag';
 import { Dialog } from '../components/feedback/Dialog';
+import { SearchableSelect } from '../components/feedback/SearchableSelect';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
 import { labCases } from '../features/labCatalog/cases';
 import { MathFormula } from '../components/scientific/MathFormula';
 
 export const OverviewPage: React.FC = () => {
-  const { state, createRun, firebase } = useWorkspace();
+  const { state, createRun, firebase, loadMultidisciplinaryDemoRuns } = useWorkspace();
   const navigate = useNavigate();
   const [isNewRunOpen, setIsNewRunOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [selectedProtoId, setSelectedProtoId] = useState(state.protocols[0]?.id || 'P-001');
+  const [selectedProtoId, setSelectedProtoId] = useState(
+    state.protocols.find((p) => p.id === 'P-LAB-045')?.id || state.protocols[0]?.id || 'P-001'
+  );
   const [showLegacyRuns, setShowLegacyRuns] = useState(false);
+
+  const protocolOptions = useMemo(() => {
+    return [...state.protocols]
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map((p) => ({
+        value: p.id,
+        label: `${p.templateId || p.id} · ${p.title}`,
+        sublabel: `${p.discipline} · v${p.version} (${p.id})`,
+        keywords: `${p.id} ${p.templateId || ''} ${p.title} ${p.discipline}`,
+      }));
+  }, [state.protocols]);
 
   // Multidisciplinary catalogue metrics
   const availableExperiments = labCases.length; // 100
@@ -102,8 +116,20 @@ export const OverviewPage: React.FC = () => {
             <Plus size={15} />
             <span>New experiment run</span>
           </button>
+          {state.runs.filter((r) => !['LT-001', 'LT-002'].includes(r.id)).length === 0 && (
+            <button className="btn-hero-ghost" onClick={() => loadMultidisciplinaryDemoRuns()}>
+              <Sparkles size={15} />
+              <span>Load synthetic demo runs</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {state.runs.filter((r) => !['LT-001', 'LT-002'].includes(r.id)).length === 0 && (
+        <div className="callout" style={{ marginBottom: '20px', background: 'var(--surface)', borderColor: 'var(--line)' }}>
+          <strong>Templates vs. Saved Runs:</strong> The library provides <strong>100 experiment templates</strong> across 9 disciplines, while Reports, Evidence Library, and Review Queue reflect <strong>saved workspace runs</strong> (currently 2 initial Ohm’s law demo records). Create a run from any template or click <strong>Load synthetic demo runs</strong> to populate representative multidisciplinary examples.
+        </div>
+      )}
 
       {/* Multidisciplinary Platform Statistics */}
       <div
@@ -373,18 +399,16 @@ export const OverviewPage: React.FC = () => {
         </div>
 
         <div className="field">
-          <label htmlFor="run-protocol">Experimental protocol</label>
-          <select
+          <label htmlFor="run-protocol">Experimental protocol / template (100+)</label>
+          <SearchableSelect
             id="run-protocol"
+            ariaLabel="Experimental protocol"
+            options={protocolOptions}
             value={selectedProtoId}
-            onChange={(e) => setSelectedProtoId(e.target.value)}
-          >
-            {state.protocols.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id}: {p.title} (v{p.version})
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedProtoId}
+            placeholder="Search 100+ protocols..."
+            searchPlaceholder="Search LAB-001..LAB-100, title, or discipline..."
+          />
           <small>The experiment run will be bound to an immutable snapshot of this protocol.</small>
         </div>
       </Dialog>

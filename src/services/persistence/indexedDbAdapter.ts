@@ -338,6 +338,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         title: r.title,
         protocolId: r.protocolId,
         protocolVersion: r.protocolVersion,
+        protocolSnapshot: r.protocolSnapshot,
         status: r.status,
         resistor: r.resistor,
         settings: r.settings,

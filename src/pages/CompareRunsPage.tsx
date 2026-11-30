@@ -1,22 +1,66 @@
-import React, { useState, useMemo } from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, CheckCircle2, Plus } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { compareScientificRuns } from '../domain/calculations/scientificComparison';
 import { MathFormula } from '../components/scientific/MathFormula';
 import { Tag } from '../components/feedback/Tag';
+import { SearchableSelect } from '../components/feedback/SearchableSelect';
 
 export const CompareRunsPage: React.FC = () => {
-  const { state } = useWorkspace();
+  const { state, loadMultidisciplinaryDemoRuns } = useWorkspace();
   const defaultA = state.runs[0]?.id || '';
   const defaultB = state.runs[1]?.id || defaultA;
   const [runAId, setRunAId] = useState(defaultA);
   const [runBId, setRunBId] = useState(defaultB);
+  const [onlyCompatibleB, setOnlyCompatibleB] = useState(false);
 
-  const runA = state.runs.find((r) => r.id === runAId);
-  const runB = state.runs.find((r) => r.id === runBId);
+  const runA = state.runs.find((r) => r.id === runAId) || state.runs[0];
+  const runB = state.runs.find((r) => r.id === runBId) || state.runs[1] || state.runs[0];
 
   const protoA = runA?.protocolSnapshot || state.protocols.find((p) => p.id === runA?.protocolId);
   const protoB = runB?.protocolSnapshot || state.protocols.find((p) => p.id === runB?.protocolId);
+
+  const runAOptions = useMemo(
+    () =>
+      state.runs.map((r) => {
+        const p = r.protocolSnapshot || state.protocols.find((pr) => pr.id === r.protocolId);
+        const disc = r.discipline || p?.discipline || 'Physics';
+        return {
+          value: r.id,
+          label: `${r.id} · ${r.title}`,
+          sublabel: `${disc} · v${r.protocolVersion}${r.templateId ? ` · ${r.templateId}` : ''}`,
+          keywords: `${r.id} ${r.title} ${disc} ${r.templateId || ''}`,
+        };
+      }),
+    [state.runs, state.protocols]
+  );
+
+  const runBOptions = useMemo(() => {
+    return state.runs
+      .filter((r) => {
+        if (!onlyCompatibleB || !runA) return true;
+        if (r.id === runA.id) return false;
+        const pB = r.protocolSnapshot || state.protocols.find((pr) => pr.id === r.protocolId);
+        return compareScientificRuns(runA, r, protoA, pB).isCompatibleQuantity;
+      })
+      .map((r) => {
+        const p = r.protocolSnapshot || state.protocols.find((pr) => pr.id === r.protocolId);
+        const disc = r.discipline || p?.discipline || 'Physics';
+        return {
+          value: r.id,
+          label: `${r.id} · ${r.title}`,
+          sublabel: `${disc} · v${r.protocolVersion}${r.templateId ? ` · ${r.templateId}` : ''}`,
+          keywords: `${r.id} ${r.title} ${disc} ${r.templateId || ''}`,
+        };
+      });
+  }, [state.runs, state.protocols, onlyCompatibleB, runA, protoA]);
+
+  useEffect(() => {
+    if (runBOptions.length > 0 && !runBOptions.some((o) => o.value === runBId)) {
+      setRunBId(runBOptions[0].value);
+    }
+  }, [runBOptions, runBId]);
 
   const comparison = useMemo(() => {
     if (!runA || !runB) return null;
@@ -71,37 +115,63 @@ export const CompareRunsPage: React.FC = () => {
         ) : null}
 
         {/* Run Selector Controls */}
-        <div className="grid2" style={{ marginBottom: '20px' }}>
+        <div className="grid2" style={{ marginBottom: '12px' }}>
           <div className="field">
             <label htmlFor="select-run-a">Reference run (Run A)</label>
-            <select
+            <SearchableSelect
               id="select-run-a"
-              value={runAId}
-              onChange={(e) => setRunAId(e.target.value)}
-              style={{ fontSize: '13px' }}
-            >
-              {state.runs.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.id} · {r.title} ({r.discipline || 'Physics'})
-                </option>
-              ))}
-            </select>
+              ariaLabel="Reference run (Run A)"
+              options={runAOptions}
+              value={runA?.id || ''}
+              onChange={setRunAId}
+              placeholder="Select Reference Run A..."
+              searchPlaceholder="Search by run ID, name, or discipline..."
+            />
           </div>
 
           <div className="field">
             <label htmlFor="select-run-b">Comparison run (Run B)</label>
-            <select
+            <SearchableSelect
               id="select-run-b"
-              value={runBId}
-              onChange={(e) => setRunBId(e.target.value)}
-              style={{ fontSize: '13px' }}
+              ariaLabel="Comparison run (Run B)"
+              options={runBOptions}
+              value={runB?.id || ''}
+              onChange={setRunBId}
+              placeholder={runBOptions.length === 0 ? 'No compatible runs found' : 'Select Comparison Run B...'}
+              searchPlaceholder="Search by run ID, name, or discipline..."
+              emptyText="No compatible runs available for Run A."
+            />
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={onlyCompatibleB}
+              onChange={(e) => setOnlyCompatibleB(e.target.checked)}
+            />
+            <span>Filter Run B to scientifically compatible runs only</span>
+          </label>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <Link to="/experiments" className="btn ghost" style={{ textDecoration: 'none', fontSize: '12.5px' }}>
+              <Plus size={13} />
+              <span>Create Run from 100 Templates</span>
+            </Link>
+            <button
+              className="btn ghost"
+              style={{ fontSize: '12.5px' }}
+              onClick={() => {
+                const added = loadMultidisciplinaryDemoRuns();
+                if (added.length >= 2) {
+                  setRunAId(added[0].id);
+                  setRunBId(added[1].id);
+                }
+              }}
             >
-              {state.runs.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.id} · {r.title} ({r.discipline || 'Physics'})
-                </option>
-              ))}
-            </select>
+              <span>Load Synthetic Demo Runs</span>
+            </button>
           </div>
         </div>
 

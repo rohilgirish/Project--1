@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useSavedRevision } from '../features/reports/useSavedRevision';
-import { Download, Printer, Sparkles, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { Download, Printer, Sparkles, AlertTriangle, ShieldCheck, Plus } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
 import { assessOhmTrial } from '../features/intelligence/verification';
@@ -10,13 +11,77 @@ import { buildReportNarrativePrompt } from '../features/intelligence/prompts';
 import { executeInference, requestCloudConsent, ConsentPreview, serializeCloudRequest, consentGate } from '../services/ai/aiGateway';
 import { AIResponse } from '../components/feedback/AIResponse';
 import { Dialog } from '../components/feedback/Dialog';
+import { SearchableSelect } from '../components/feedback/SearchableSelect';
+import { getDisciplineFilterOptions } from '../domain/models/types';
 import { labCases, evaluateCase, type LabCase } from '../features/labCatalog/cases';
 
 export const ReportsPage: React.FC = () => {
-  const { state, firebase, showToast, saveStatus, isHydrating } = useWorkspace();
-  const defaultRunId = state.runs.find((r) => !['LT-001','LT-002'].includes(r.id))?.id || state.runs[0]?.id || '';
+  const { state, firebase, showToast, saveStatus, isHydrating, loadMultidisciplinaryDemoRuns } = useWorkspace();
+  const defaultRunId = state.runs.find((r) => !['LT-001', 'LT-002'].includes(r.id))?.id || state.runs[0]?.id || '';
   const [selectedRunId, setSelectedRunId] = useState(defaultRunId);
+  const [selectedDiscipline, setSelectedDiscipline] = useState('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const activeRunId = selectedRunId || defaultRunId;
+
+  const disciplineOptions = useMemo(
+    () => getDisciplineFilterOptions(state.runs.map((r) => r.discipline || '').filter(Boolean)),
+    [state.runs]
+  );
+
+  const filteredRuns = useMemo(() => {
+    return state.runs.filter((r) => {
+      const proto = r.protocolSnapshot || state.protocols.find((p) => p.id === r.protocolId);
+      const disc = r.discipline || proto?.discipline || 'Physics';
+      if (selectedDiscipline && disc !== selectedDiscipline) return false;
+      if (selectedTemplateId && r.templateId !== selectedTemplateId) return false;
+      return true;
+    });
+  }, [state.runs, state.protocols, selectedDiscipline, selectedTemplateId]);
+
+  const runOptions = useMemo(() => {
+    return filteredRuns.map((r) => {
+      const proto = r.protocolSnapshot || state.protocols.find((p) => p.id === r.protocolId);
+      const disc = r.discipline || proto?.discipline || 'Physics';
+      const dateStr = r.created ? new Date(r.created).toLocaleDateString() : '';
+      return {
+        value: r.id,
+        label: `${r.id} · ${r.title}`,
+        sublabel: `${disc} · v${r.protocolVersion}${r.templateId ? ` · ${r.templateId}` : ''}${dateStr ? ` · ${dateStr}` : ''}`,
+        keywords: `${r.id} ${r.title} ${disc} ${r.templateId || ''}`,
+      };
+    });
+  }, [filteredRuns, state.protocols]);
+
+  const templateOptions = useMemo(() => {
+    const sorted = [...labCases]
+      .filter((c) => !selectedDiscipline || c.discipline === selectedDiscipline)
+      .sort((a, b) => a.title.localeCompare(b.title));
+    return [
+      { value: '', label: `All Templates (${sorted.length})`, sublabel: 'Show saved runs across all templates' },
+      ...sorted.map((c) => {
+        const count = state.runs.filter((r) => r.templateId === c.id).length;
+        return {
+          value: c.id,
+          label: `${c.id} · ${c.title}`,
+          sublabel: `${c.discipline} · ${count} saved ${count === 1 ? 'run' : 'runs'}`,
+          keywords: `${c.id} ${c.title} ${c.discipline}`,
+        };
+      }),
+    ];
+  }, [selectedDiscipline, state.runs]);
+
+  useEffect(() => {
+    if (selectedTemplateId) {
+      const matching = filteredRuns.find((r) => r.templateId === selectedTemplateId);
+      if (matching) {
+        setSelectedRunId(matching.id);
+      } else {
+        setSelectedRunId('');
+      }
+    } else if (filteredRuns.length > 0 && !filteredRuns.some((r) => r.id === activeRunId)) {
+      setSelectedRunId(filteredRuns[0].id);
+    }
+  }, [selectedTemplateId, selectedDiscipline, filteredRuns]);
 
   const run = state.runs.find((r) => r.id === activeRunId);
   const protocol = run ? run.protocolSnapshot || state.protocols.find((p) => p.id === run.protocolId) : undefined;
@@ -246,37 +311,116 @@ export const ReportsPage: React.FC = () => {
           <p>Generate a transparent, exportable record of experimental documentation.</p>
         </div>
 
-        <div className="btns">
-          <div style={{ display: 'inline-flex', alignItems: 'center', marginRight: '8px' }}>
-            <select
-              value={selectedRunId}
-              onChange={(e) => setSelectedRunId(e.target.value)}
-              style={{ width: 'auto', padding: '6px 10px', fontSize: '13px' }}
-            >
-              {state.runs.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.id} · {r.title}{r.id.startsWith('LT-00') ? ' (Legacy Demo)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
+        <div className="btns" style={{ flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
           <button className="btn ghost" onClick={handleOpenNarrativeConsent} disabled={!passport}>
             <Sparkles size={14} />
             <span>AI Narrative (Cloud)</span>
           </button>
 
-          <button className="btn ghost" onClick={handleExportJson}>
+          <button className="btn ghost" onClick={handleExportJson} disabled={!run}>
             <Download size={14} />
             <span>Export JSON</span>
           </button>
 
-          <button className="btn primary" onClick={handlePrint}>
+          <button className="btn primary" onClick={handlePrint} disabled={!run}>
             <Printer size={14} />
             <span>Print / save PDF</span>
           </button>
         </div>
       </div>
+
+      {/* Searchable Multidisciplinary Run & Template Selectors */}
+      <div
+        className="section no-print"
+        style={{
+          padding: '14px 16px',
+          marginBottom: '18px',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: '12px',
+          alignItems: 'end',
+        }}
+      >
+        <div className="field" style={{ margin: 0 }}>
+          <label htmlFor="reports-discipline-filter">Discipline</label>
+          <select
+            id="reports-discipline-filter"
+            value={selectedDiscipline}
+            onChange={(e) => setSelectedDiscipline(e.target.value)}
+            style={{ fontSize: '13px' }}
+          >
+            <option value="">All Disciplines ({disciplineOptions.length})</option>
+            {disciplineOptions.map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field" style={{ margin: 0 }}>
+          <label htmlFor="reports-template-select">Filter by Experiment Template (100)</label>
+          <SearchableSelect
+            id="reports-template-select"
+            ariaLabel="Filter by Experiment Template"
+            options={templateOptions}
+            value={selectedTemplateId}
+            onChange={setSelectedTemplateId}
+            placeholder="All Templates (100)"
+            searchPlaceholder="Search LAB-001..LAB-100 or name..."
+            minWidth="220px"
+          />
+        </div>
+
+        <div className="field" style={{ margin: 0 }}>
+          <label htmlFor="reports-run-select">Saved Experimental Run ({filteredRuns.length})</label>
+          <SearchableSelect
+            id="reports-run-select"
+            ariaLabel="Select saved experimental run"
+            options={runOptions}
+            value={run ? run.id : ''}
+            onChange={setSelectedRunId}
+            placeholder={filteredRuns.length === 0 ? 'No saved runs for filter' : 'Select a saved run...'}
+            searchPlaceholder="Search run ID, title, or discipline..."
+            emptyText="No saved runs match this filter."
+            minWidth="260px"
+          />
+        </div>
+      </div>
+
+      {!run && (
+        <div className="section no-print" style={{ textAlign: 'center', padding: '36px 24px', marginBottom: '18px' }}>
+          <h3 style={{ marginBottom: '8px' }}>
+            {selectedTemplateId
+              ? `No saved runs yet for ${selectedTemplateId}`
+              : 'No saved runs match the current filter'}
+          </h3>
+          <p className="muted" style={{ maxWidth: '560px', margin: '0 auto 18px', fontSize: '14px' }}>
+            Reproducibility passports are generated from saved experimental runs. Create a run for this experiment template or load representative synthetic demonstration runs.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <Link
+              to={selectedTemplateId ? `/experiments/${selectedTemplateId}` : '/experiments'}
+              className="btn primary"
+              style={{ textDecoration: 'none' }}
+            >
+              <Plus size={14} />
+              <span>{selectedTemplateId ? `Create Run for ${selectedTemplateId}` : 'Browse 100 Experiment Templates'}</span>
+            </Link>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                const added = loadMultidisciplinaryDemoRuns();
+                if (added[0]) {
+                  setSelectedTemplateId('');
+                  setSelectedDiscipline('');
+                  setSelectedRunId(added[0].id);
+                }
+              }}
+            >
+              <span>Load Synthetic Multidisciplinary Demo Runs</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {brokenEvidenceRefs.length > 0 && (
         <div className="callout" style={{ background: 'var(--error-bg)', borderColor: 'var(--error)', marginBottom: '16px' }}>

@@ -4,6 +4,28 @@
  * Supports all 100 benchmark experiments across 9 disciplines, plus backwards compatibility for legacy runs.
  */
 
+export const SCIENTIFIC_DISCIPLINES = [
+  'Physics & Optical Sciences',
+  'Chemistry & Analytical Sciences',
+  'Electronics & Electrical Engineering',
+  'Materials Science & Characterization',
+  'Mechanical & Thermal Engineering',
+  'Signal Processing & Control Systems',
+  'Environmental Engineering',
+  'Biomedical Engineering & Instrumentation',
+  'Metrology & Quality Assurance',
+] as const;
+
+export function getDisciplineFilterOptions(presentDisciplines: string[] = []): string[] {
+  const base: string[] = [...SCIENTIFIC_DISCIPLINES];
+  for (const d of presentDisciplines) {
+    if (d && !base.includes(d)) {
+      base.push(d);
+    }
+  }
+  return base;
+}
+
 export type Discipline =
   | 'Physics & Optical Sciences'
   | 'Electronics & Electrical Engineering'

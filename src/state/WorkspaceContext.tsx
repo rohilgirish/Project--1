@@ -88,6 +88,7 @@ interface WorkspaceContextType {
   exportWorkspaceJson: () => Promise<string>;
   importWorkspaceJson: (jsonStr: string) => Promise<void>;
   resetWorkspace: () => Promise<void>;
+  loadMultidisciplinaryDemoRuns: () => ExperimentRun[];
 }
 
 const WorkspaceContext = createContext<WorkspaceContextType | null>(null);
@@ -810,6 +811,111 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [showToast]);
 
+  const loadMultidisciplinaryDemoRuns = useCallback((): ExperimentRun[] => {
+    if (isHydrating) {
+      throw new Error('Workspace is hydrating; cannot load demo runs.');
+    }
+
+    const existingNums = state.runs
+      .map((r) => {
+        const match = r.id.match(/\d+/);
+        return match ? parseInt(match[0], 10) : 0;
+      })
+      .filter((n) => n > 0);
+    let nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : state.runs.length + 1;
+    const now = new Date().toISOString();
+
+    const specs: Array<{ caseId: string; titleSuffix: string; notes: string; trialsOverride?: string[][] }> = [
+      {
+        caseId: 'LAB-045',
+        titleSuffix: 'Synthetic Demo Run A',
+        notes: 'Synthetic demonstration run A (Thermal Engineering). Trial 2 includes intentional mass-flow imbalance; Trial 3 is incomplete.',
+      },
+      {
+        caseId: 'LAB-045',
+        titleSuffix: 'Synthetic Demo Run B',
+        notes: 'Synthetic demonstration run B (Thermal Engineering). Balanced steady-state counter-flow readings across all three trials.',
+        trialsOverride: [
+          ['0.1', '10', '0.2', '5'],
+          ['0.2', '8', '0.4', '4'],
+          ['0.15', '12', '0.3', '6'],
+        ],
+      },
+      {
+        caseId: 'LAB-072',
+        titleSuffix: 'Synthetic Demo',
+        notes: 'Synthetic demonstration run (Chemistry & Analytical Sciences). Baseline peak widths recorded.',
+      },
+      {
+        caseId: 'LAB-081',
+        titleSuffix: 'Synthetic Demo',
+        notes: 'Synthetic demonstration run (Biomedical Engineering). Non-clinical synthetic simulator RR-interval error.',
+      },
+    ];
+
+    const createdRuns: ExperimentRun[] = [];
+    for (const spec of specs) {
+      const c = labCases.find((item) => item.id === spec.caseId);
+      if (!c) continue;
+      const protoId = `P-${c.id}`;
+      const proto = getProtocol(protoId) || getProtocol('P-001');
+      const newId = `LT-${String(nextNum++).padStart(3, '0')}`;
+      const trials = spec.trialsOverride || initialTrials(c);
+
+      const newRun: ExperimentRun = {
+        id: newId,
+        protocolId: proto?.id || protoId,
+        protocolVersion: proto?.version || '1.0',
+        protocolSnapshot: proto,
+        title: `${c.title} (${spec.titleSuffix})`,
+        created: now,
+        updated: now,
+        status: 'Draft',
+        resistor: '',
+        settings: 'Synthetic demo instrument assumptions documented.',
+        notes: spec.notes,
+        measurements: [],
+        evidence: [
+          {
+            id: 'E-001',
+            name: `${c.id} synthetic bench note`,
+            type: 'text/plain',
+            text: spec.notes,
+            step: 'S4',
+            created: now,
+            runId: newId,
+            templateId: c.id,
+          },
+        ],
+        findings: [],
+        reviews: [],
+        checks: [],
+        templateId: c.id,
+        discipline: c.discipline,
+        formula: c.formula,
+        unit: c.unit,
+        target: c.target,
+        tolerance: c.tolerance,
+        toleranceKind: c.toleranceKind,
+        fields: c.fields,
+        trials,
+        assumptions: c.note,
+      };
+      newRun.findings = generateRunFindings(newRun);
+      newRun.checks = runDeterministicChecks(newRun, proto);
+      createdRuns.push(newRun);
+    }
+
+    if (createdRuns.length > 0) {
+      persist({
+        ...state,
+        runs: [...createdRuns, ...state.runs],
+      });
+      showToast(`Added ${createdRuns.length} synthetic multidisciplinary demo runs.`);
+    }
+    return createdRuns;
+  }, [isHydrating, state, getProtocol, persist, showToast]);
+
   const value = useMemo(
     () => ({
       state,
@@ -844,6 +950,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       exportWorkspaceJson,
       importWorkspaceJson,
       resetWorkspace,
+      loadMultidisciplinaryDemoRuns,
     }),
     [
       state,
@@ -878,6 +985,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       exportWorkspaceJson,
       importWorkspaceJson,
       resetWorkspace,
+      loadMultidisciplinaryDemoRuns,
     ]
   );
 

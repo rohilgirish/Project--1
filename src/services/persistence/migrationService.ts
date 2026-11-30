@@ -456,11 +456,16 @@ export class MigrationService {
       const revNumber = 1;
       const revId = `REV-${r.id}-${revNumber}`;
 
+      const matchedProto =
+        workspace.protocols.find((p) => p.id === r.protocolId) ||
+        (r.templateId ? workspace.protocols.find((p) => p.templateId === r.templateId) : undefined);
+
       const snapshot = {
         id: r.id,
         title: r.title,
         protocolId: r.protocolId,
         protocolVersion: r.protocolVersion,
+        protocolSnapshot: r.protocolSnapshot || matchedProto,
         status: r.status,
         resistor: r.resistor,
         settings: r.settings,

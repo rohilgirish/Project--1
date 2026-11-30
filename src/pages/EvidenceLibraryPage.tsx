@@ -5,6 +5,7 @@ import { useWorkspace } from '../state/WorkspaceContext';
 import { EvidenceCard } from '../components/evidence/EvidenceCard';
 import { Dialog } from '../components/feedback/Dialog';
 import { Tag } from '../components/feedback/Tag';
+import { getDisciplineFilterOptions } from '../domain/models/types';
 
 export const EvidenceLibraryPage: React.FC = () => {
   const { state, deleteEvidence, showToast } = useWorkspace();
@@ -30,19 +31,21 @@ export const EvidenceLibraryPage: React.FC = () => {
     });
   }, [state.runs, state.protocols]);
 
-  // Unique list of runs and disciplines that have evidence
+  // All saved runs (including runs without evidence yet) and all 9 scientific disciplines
   const uniqueRuns = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of allEvidence) {
-      if (!map.has(item.runId)) {
-        map.set(item.runId, item.runTitle || item.runId);
-      }
-    }
-    return Array.from(map.entries()).map(([id, title]) => ({ id, title }));
-  }, [allEvidence]);
+    return state.runs.map((r) => ({
+      id: r.id,
+      title: r.title || r.id,
+      count: r.evidence.length,
+    }));
+  }, [state.runs]);
+
+  const documentedRunsCount = useMemo(() => {
+    return state.runs.filter((r) => r.evidence.length > 0).length;
+  }, [state.runs]);
 
   const uniqueDisciplines = useMemo(() => {
-    return [...new Set(allEvidence.map((e) => e.discipline))];
+    return getDisciplineFilterOptions(allEvidence.map((e) => e.discipline));
   }, [allEvidence]);
 
   // Filtered evidence items
@@ -58,6 +61,7 @@ export const EvidenceLibraryPage: React.FC = () => {
       return (
         item.name.toLowerCase().includes(q) ||
         item.runId.toLowerCase().includes(q) ||
+        (item.runTitle && item.runTitle.toLowerCase().includes(q)) ||
         (item.templateId && item.templateId.toLowerCase().includes(q)) ||
         (item.text && item.text.toLowerCase().includes(q)) ||
         item.discipline.toLowerCase().includes(q)
@@ -110,7 +114,7 @@ export const EvidenceLibraryPage: React.FC = () => {
         </div>
         <div className="statcard">
           <div className="label">Documented Runs</div>
-          <div className="num">{uniqueRuns.length}</div>
+          <div className="num">{documentedRunsCount}</div>
         </div>
       </div>
 
@@ -186,7 +190,7 @@ export const EvidenceLibraryPage: React.FC = () => {
               <option value="">All Runs ({uniqueRuns.length})</option>
               {uniqueRuns.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.id}: {r.title.length > 25 ? r.title.slice(0, 25) + '…' : r.title}
+                  {r.id}: {r.title.length > 25 ? r.title.slice(0, 25) + '…' : r.title} ({r.count})
                 </option>
               ))}
             </select>
