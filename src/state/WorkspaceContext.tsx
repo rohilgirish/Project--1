@@ -76,6 +76,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Serialized async write queue to eliminate concurrent write races
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveSequence = useRef(0);
+  const hydrationFailed = useRef(false);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -108,6 +110,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       })
       .catch((err) => {
         if (!mounted) return;
+        hydrationFailed.current = true;
         console.error('Failed to load workspace from IndexedDB:', err);
         setIsLoading(false);
         setIsHydrating(false);
@@ -123,6 +126,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Strictly serialized save pipeline preventing interleaved writes
   const persist = useCallback(
     (nextState: WorkspaceState) => {
+      if (hydrationFailed.current) { showToast('Database recovery required before editing.'); return; }
+      const sequence = ++saveSequence.current;
       setState(nextState);
       setSaveStatus('saving');
       setSaveError(null);
@@ -130,10 +135,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       saveQueueRef.current = saveQueueRef.current
         .then(() => storageAdapter.saveWorkspace(nextState))
         .then(() => {
-          setSaveStatus('saved');
+          if (sequence === saveSequence.current) setSaveStatus('saved');
         })
         .catch((err: any) => {
           console.error('IndexedDB save failed:', err);
+          if (sequence !== saveSequence.current) return;
           setSaveStatus('error');
           const msg = err?.message || 'Database write error';
           setSaveError(msg);

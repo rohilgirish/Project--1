@@ -45,6 +45,8 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
   // Trigger genuine on-device multimodal extraction
   const handleAnalyzePhoto = async () => {
     setExtractionBlockedNote(null);
+    setExtractedData(null);
+    setComparisonVerdict(null);
     setIsExtracting(true);
 
     try {
@@ -108,7 +110,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
   const handleInitializeDeviceModel = async () => {
     setIsInitializingModel(true);
     try {
-      const res = await initializeOnDeviceModel(firebase);
+      const res = await initializeOnDeviceModel(firebase, undefined, true);
       if (res.success) {
         showToast('On-device model initialized successfully.');
         setExtractionBlockedNote(null);
@@ -133,7 +135,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
       }
 
       const parsedVal = Number(recordedValue);
-      if (!Number.isFinite(parsedVal)) {
+      if (!recordedValue.trim() || !Number.isFinite(parsedVal)) {
         setComparisonVerdict({
           status: 'review_required',
           reason: 'Enter a valid numeric recorded trial observation.',
@@ -154,7 +156,7 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
       // Explicitly labeled Manual comparison between two independent values
       const val1 = Number(recordedValue);
       const val2 = Number(manualBenchValue);
-      if (!Number.isFinite(val1) || !Number.isFinite(val2)) {
+      if (!recordedValue.trim() || !manualBenchValue.trim() || !Number.isFinite(val1) || !Number.isFinite(val2)) {
         setComparisonVerdict({
           status: 'review_required',
           reason: 'Enter two valid numeric readings to compare manually.',

@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useSavedRevision } from '../features/reports/useSavedRevision';
 import { Download, Printer, Sparkles, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
@@ -6,28 +7,32 @@ import { assessOhmTrial } from '../features/intelligence/verification';
 import { buildPassport, minimizePassport, Passport } from '../features/reports/passport';
 import { ReviewStatus } from '../features/review/reviewEngine';
 import { buildReportNarrativePrompt } from '../features/intelligence/prompts';
-import { executeInference, requestCloudConsent, ConsentPreview } from '../services/ai/aiGateway';
+import { executeInference, requestCloudConsent, ConsentPreview, serializeCloudRequest, consentGate } from '../services/ai/aiGateway';
 import { Dialog } from '../components/feedback/Dialog';
 
 export const ReportsPage: React.FC = () => {
-  const { state, firebase, showToast } = useWorkspace();
+  const { state, firebase, showToast, saveStatus, isHydrating } = useWorkspace();
   const defaultRunId = state.runs[0]?.id || '';
   const [selectedRunId, setSelectedRunId] = useState(defaultRunId);
   const activeRunId = selectedRunId || defaultRunId;
 
   const run = state.runs.find((r) => r.id === activeRunId);
   const protocol = run ? run.protocolSnapshot || state.protocols.find((p) => p.id === run.protocolId) : undefined;
+  const savedRevision = useSavedRevision(run, !isHydrating && (saveStatus === 'saved' || saveStatus === 'idle'));
   const comp = run ? calculateCompleteness(run.checks) : null;
   const gaps = run ? run.checks.filter((c) => !c.ok) : [];
 
   // Cloud narrative state
-  const [cloudNarrative, setCloudNarrative] = useState<string | null>(null);
+  const [narrativeRecord, setNarrativeRecord] = useState<{ revisionId: string; text: string; source: string } | null>(null);
+  const cloudNarrative = narrativeRecord?.revisionId === savedRevision?.id ? narrativeRecord?.text ?? null : null;
+  useEffect(() => { consentGate.revoke(); setConsentPreview(null); setNarrativeError(null); }, [savedRevision?.id]);
   const [isNarrativeLoading, setIsNarrativeLoading] = useState(false);
   const [narrativeError, setNarrativeError] = useState<string | null>(null);
   const [consentPreview, setConsentPreview] = useState<{
     preview: ConsentPreview;
     approve: () => any;
     narrativePrompt: string;
+    revisionId: string;
   } | null>(null);
 
   // Check for dangling evidence references in findings
@@ -46,15 +51,15 @@ export const ReportsPage: React.FC = () => {
   }, [run]);
 
   const passport = useMemo<Passport | null>(() => {
-    if (!run) return null;
+    if (!run || !savedRevision || !protocol || protocol.version !== run.protocolVersion) return null;
     if (brokenEvidenceRefs.length > 0) {
       // Surface broken evidence references and block strict passport
       return null;
     }
 
     try {
-      const nominal = protocol?.nominal ?? 220;
-      const tolerance = protocol?.tolerancePercent ?? 5;
+      const nominal = protocol?.nominal ?? null;
+      const tolerance = protocol?.tolerancePercent ?? null;
       const trials = run.measurements.map((m) => {
         const check = assessOhmTrial(m.v, m.i, nominal, tolerance);
         const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;
@@ -65,13 +70,12 @@ export const ReportsPage: React.FC = () => {
       });
 
       const realEvidenceIds = run.evidence.map((e) => e.id);
-      const revNumber = run.reviews.length + 1;
 
       return buildPassport({
         runId: run.id,
-        runRevisionId: `REV-${run.id}-${revNumber}`,
+        runRevisionId: savedRevision.id,
         protocolVersionId: `PV-${run.protocolId}-v${run.protocolVersion}`,
-        createdAt: run.created,
+        createdAt: savedRevision.createdAt,
         checks: run.checks.map((c) => ({ id: c.id, satisfied: c.ok })),
         trials,
         findings: run.findings.map((f) => ({
@@ -85,7 +89,7 @@ export const ReportsPage: React.FC = () => {
       console.warn('Could not construct strict passport:', err);
       return null;
     }
-  }, [run, protocol, brokenEvidenceRefs]);
+  }, [run, protocol, brokenEvidenceRefs, savedRevision]);
 
   const handleOpenNarrativeConsent = async () => {
     if (!passport) {
@@ -99,13 +103,14 @@ export const ReportsPage: React.FC = () => {
       const narrativePrompt = buildReportNarrativePrompt(JSON.stringify(minimized));
       const prep = await requestCloudConsent(
         { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
-        narrativePrompt
+        serializeCloudRequest(narrativePrompt, firebase.config.cloudModel || 'gemini-2.5-flash', firebase.config.projectId || '')
       );
 
       setConsentPreview({
         preview: prep.preview,
         approve: prep.approve,
         narrativePrompt,
+        revisionId: passport.runRevisionId,
       });
     } catch (err: any) {
       setNarrativeError(`Consent preparation error: ${err?.message || err}`);
@@ -113,7 +118,7 @@ export const ReportsPage: React.FC = () => {
   };
 
   const handleApproveAndGenerateNarrative = async () => {
-    if (!consentPreview) return;
+    if (!consentPreview || consentPreview.revisionId !== savedRevision?.id) return;
     setIsNarrativeLoading(true);
     setNarrativeError(null);
 
@@ -130,8 +135,8 @@ export const ReportsPage: React.FC = () => {
       );
 
       if (res.success) {
-        setCloudNarrative(res.sanitizedText);
-        showToast('Generated cloud documentation narrative with App Check attestation.');
+        setNarrativeRecord({revisionId: consentPreview.revisionId, text: res.sanitizedText, source: res.source});
+        showToast(res.source === 'in_cloud' ? 'Cloud documentation narrative generated.' : 'Narrative generated; inference source unverified.');
         setConsentPreview(null);
       } else {
         setNarrativeError(`Cloud generation failed: ${res.error}`);
@@ -156,6 +161,7 @@ export const ReportsPage: React.FC = () => {
         passport,
         minimized,
         cloudNarrative: cloudNarrative || null,
+        narrativeSource: cloudNarrative ? narrativeRecord?.source : null,
         run,
         protocol,
         completeness: comp,
@@ -163,7 +169,7 @@ export const ReportsPage: React.FC = () => {
     } else {
       payload = {
         specVersion: '2.0',
-        type: 'LabTrace_Reproducibility_Passport',
+        type: 'LabTrace_Unverified_Draft',
         exportedAt: new Date().toISOString(),
         disclaimer:
           'This report describes recorded documentation completeness. It does not certify that the experiment was performed correctly or is reproducible.',
@@ -240,6 +246,7 @@ export const ReportsPage: React.FC = () => {
         </div>
       )}
 
+      {run && !savedRevision && <div className="callout warn">Saved revision not verified. This is a draft; save or reload the run before generating a strict passport.</div>}
       {run && (
         <div className="report">
           <div className="eyebrow" style={{ color: 'var(--green)', marginBottom: '4px' }}>
@@ -247,7 +254,7 @@ export const ReportsPage: React.FC = () => {
           </div>
           <h1>{run.title}</h1>
           <div className="report-meta">
-            {run.id} · Protocol v{run.protocolVersion} · Revision REV-{run.id}-{run.reviews.length + 1} ·{' '}
+            {run.id} · Protocol v{run.protocolVersion} · Revision {savedRevision?.id || 'not verified / draft'} ·{' '}
             {new Date(run.created).toLocaleDateString(undefined, {
               year: 'numeric',
               month: 'short',
@@ -418,10 +425,10 @@ export const ReportsPage: React.FC = () => {
       <Dialog
         isOpen={Boolean(consentPreview)}
         title="Explicit Cloud Consent Authorization"
-        onClose={() => setConsentPreview(null)}
+        onClose={() => { consentGate.revoke(); setConsentPreview(null); }}
         footer={
           <>
-            <button className="btn ghost" onClick={() => setConsentPreview(null)}>
+            <button className="btn ghost" onClick={() => { consentGate.revoke(); setConsentPreview(null); }}>
               Reject & Cancel
             </button>
             <button
