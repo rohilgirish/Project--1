@@ -269,12 +269,10 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
     }
 
     // 2. Precompute runs, measurements, evidence, findings, reviews
-    const existingRuns = await this.db.runs.toArray();
-    const existingRunMap = new Map(existingRuns.map((r) => [r.id, r]));
-
     const preparedRuns: Array<{
       run: any;
-      revision: any;
+      contentHash: string;
+      snapshot: any;
       measurements: any[];
       evidence: any[];
       findings: any[];
@@ -283,10 +281,6 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
 
     for (const r of state.runs) {
       const versionId = `PV-${r.protocolId}-v${r.protocolVersion || '1.0'}`;
-      const existing = existingRunMap.get(r.id);
-      const currentRev = existing ? existing.revisionNumber : 0;
-      const nextRev = currentRev + 1;
-
       const snapshot = {
         id: r.id,
         title: r.title,
@@ -365,11 +359,12 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         });
       }
 
-      // Reviews
+      // Reviews: Scoped ID ${r.id}:${rev.id}
       const reviewsList: any[] = [];
       for (const rev of r.reviews) {
+        const scopedRevId = rev.id.startsWith(`${r.id}:`) ? rev.id : `${r.id}:${rev.id}`;
         reviewsList.push({
-          id: rev.id,
+          id: scopedRevId,
           findingId: rev.findingId,
           runId: r.id,
           previousStatus: rev.oldStatus,
@@ -389,18 +384,11 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           resistor: r.resistor || '',
           settings: r.settings || '',
           notes: r.notes || '',
-          revisionNumber: nextRev,
           createdAt: r.created || now,
           updatedAt: now,
         },
-        revision: {
-          id: `REV-${r.id}-${nextRev}`,
-          runId: r.id,
-          revisionNumber: nextRev,
-          createdAt: now,
-          contentHash,
-          snapshot,
-        },
+        contentHash,
+        snapshot,
         measurements,
         evidence: evidenceList,
         findings: findingsList,
@@ -441,16 +429,41 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         this.db.settings,
       ],
       async () => {
-        // Protocols
+        // Protocols: Put protocol entity and immutably insert new version record
         for (const p of preparedProtocols) {
           await this.db.protocols.put(p.protocol);
-          await this.db.protocolVersions.put(p.version);
+          const existingVersion = await this.db.protocolVersions.get(p.version.id);
+          if (!existingVersion) {
+            await this.db.protocolVersions.add(p.version);
+          } else if (existingVersion.sourceHash !== p.version.sourceHash) {
+            throw new Error(`Cannot overwrite immutable protocol version record ${p.version.id}`);
+          }
         }
 
-        // Runs and related tables
+        // Runs and atomic revision increments
         for (const r of preparedRuns) {
-          await this.db.runs.put(r.run);
-          await this.db.runRevisions.put(r.revision);
+          // Strictly atomic revision number allocation inside transaction
+          const currentRunRecord = await this.db.runs.get(r.run.id);
+          const lastRev = await this.db.runRevisions.where('runId').equals(r.run.id).last();
+          const nextRev = (lastRev ? lastRev.revisionNumber : (currentRunRecord ? currentRunRecord.revisionNumber : 0)) + 1;
+          const revId = `REV-${r.run.id}-${nextRev}`;
+
+          // Immutably add revision record with contentHash and evidenceHashes
+          await this.db.runRevisions.add({
+            id: revId,
+            runId: r.run.id,
+            revisionNumber: nextRev,
+            createdAt: now,
+            contentHash: r.contentHash,
+            evidenceHashes: r.evidence.map((ev: any) => ({ id: ev.evidenceId, hash: ev.contentHash })),
+            snapshot: r.snapshot,
+          });
+
+          await this.db.runs.put({
+            ...r.run,
+            revisionNumber: nextRev,
+            updatedAt: now,
+          });
 
           await this.db.measurements.where('runId').equals(r.run.id).delete();
           for (const m of r.measurements) {

@@ -5,6 +5,7 @@ import {
   validateStructuredOutput,
   checkPromptApiAvailability,
   executeInference,
+  consentGate,
 } from '../services/ai/aiGateway';
 import { z } from 'zod';
 import { FirebaseSystemState } from '../services/firebase/firebaseClient';
@@ -34,22 +35,26 @@ describe('Privacy Gateway, Cryptographic Consent & Inference Routing', () => {
       const originalPayload = 'Run LT-001: 220 ohm';
       const modifiedPayload = 'Run LT-001: 221 ohm'; // modified data
 
-      const approvedHash = await computePayloadHash(originalPayload);
-      const modifiedHash = await computePayloadHash(modifiedPayload);
+      const prep = await consentGate.prepare(
+        {
+          dataClass: 'minimized_summary',
+          mode: 'ONLY_IN_CLOUD',
+        },
+        originalPayload
+      );
+      const grant = consentGate.approve(prep.id);
 
-      expect(approvedHash).not.toBe(modifiedHash);
-
-      // Attempting inference with modified payload and old consent hash MUST fail
+      // Attempting inference with modified payload and old consent grant MUST fail
       const result = await executeInference(
         dummyFirebase,
         modifiedPayload,
         'ONLY_IN_CLOUD',
-        approvedHash,
+        grant,
         'approved_sanitized_summary'
       );
       expect(result.success).toBe(false);
       expect(result.source).toBe('none');
-      expect(result.error).toContain('Consent mismatch');
+      expect(result.error).toContain('Cloud consent missing, expired, reused or changed');
     });
 
     it('rejects ONLY_IN_CLOUD requests if consent hash is completely absent', async () => {
@@ -62,7 +67,7 @@ describe('Privacy Gateway, Cryptographic Consent & Inference Routing', () => {
       );
       expect(result.success).toBe(false);
       expect(result.source).toBe('none');
-      expect(result.error).toContain('Explicit user consent hash is required');
+      expect(result.error).toContain('Explicit one-use user ConsentGrant from consentGate is required');
     });
 
     it('ensures PREFER_ON_DEVICE cannot transmit unapproved records to cloud without consent', async () => {
@@ -76,7 +81,7 @@ describe('Privacy Gateway, Cryptographic Consent & Inference Routing', () => {
       );
       expect(result.success).toBe(false);
       expect(result.source).toBe('none');
-      expect(result.error).toContain('requires explicit user consent hash');
+      expect(result.error).toContain('requires explicit one-use user ConsentGrant');
     });
   });
 
@@ -85,7 +90,7 @@ describe('Privacy Gateway, Cryptographic Consent & Inference Routing', () => {
       const result = await executeInference(dummyFirebase, 'Private bench observations', 'ONLY_ON_DEVICE');
       expect(result.success).toBe(false);
       expect(result.source).toBe('none');
-      expect(result.error).toContain('Private raw bench data strictly fails closed');
+      expect(result.error).toContain('Private raw bench records strictly fail closed');
     });
 
     it('returns the 4 standard availability states without fabricating ready status', async () => {

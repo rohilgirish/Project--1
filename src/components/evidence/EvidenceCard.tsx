@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
-import { FileText, Trash2, CheckCircle2 } from 'lucide-react';
+import { FileText, Trash2, Camera, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { EvidenceItem } from '../../domain/models/types';
 import { Tag } from '../feedback/Tag';
+import { useWorkspace } from '../../state/WorkspaceContext';
+import {
+  executeInference,
+  checkPromptApiMultimodalAvailability,
+  initializeOnDeviceModel,
+} from '../../services/ai/aiGateway';
+import { instrumentExtractionPrompt } from '../../features/intelligence/prompts';
+import { parseModelJson, InstrumentExtraction, InstrumentExtractionSchema, MeasurementUnit } from '../../features/intelligence/contracts';
 import { compareInstrumentEvidence } from '../../features/intelligence/verification';
-import { InstrumentExtraction } from '../../features/intelligence/contracts';
 
 interface EvidenceCardProps {
   item: EvidenceItem;
@@ -11,36 +18,169 @@ interface EvidenceCardProps {
 }
 
 export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) => {
+  const { firebase, showToast } = useWorkspace();
   const isImage = item.type.startsWith('image/');
-  const [showVerification, setShowVerification] = useState(false);
-  const [observedValue, setObservedValue] = useState('2.00');
-  const [observedUnit, setObservedUnit] = useState<'V' | 'mV' | 'A' | 'mA' | 'Ω'>('V');
-  const [comparisonResult, setComparisonResult] = useState<string | null>(null);
+
+  // Multimodal extraction state
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [extractedData, setExtractedData] = useState<InstrumentExtraction | null>(null);
+  const [extractionBlockedNote, setExtractionBlockedNote] = useState<string | null>(null);
+  const [isInitializingModel, setIsInitializingModel] = useState(false);
+
+  // Independent Comparison state
+  const [showComparison, setShowComparison] = useState(false);
+  const [comparisonMode, setComparisonMode] = useState<'extracted' | 'manual'>('extracted');
+  const [recordedValue, setRecordedValue] = useState('');
+  const [recordedUnit, setRecordedUnit] = useState<MeasurementUnit>('V');
+  const [manualBenchValue, setManualBenchValue] = useState('');
+  const [manualBenchUnit, setManualBenchUnit] = useState<MeasurementUnit>('V');
+  const [sameObservation, setSameObservation] = useState(false);
+  const [comparisonVerdict, setComparisonVerdict] = useState<{
+    status: 'consistent' | 'discrepancy' | 'review_required';
+    reason: string;
+    absoluteDifference?: number;
+    allowedDifference?: number;
+  } | null>(null);
+
+  // Trigger genuine on-device multimodal extraction
+  const handleAnalyzePhoto = async () => {
+    setExtractionBlockedNote(null);
+    setIsExtracting(true);
+
+    try {
+      const ready = await checkPromptApiMultimodalAvailability();
+      if (ready.availability !== 'available') {
+        setExtractionBlockedNote(
+          `On-device multimodal extraction is blocked (${ready.availability}): ${ready.notes}. Gemini Nano multimodal flags required.`
+        );
+        setIsExtracting(false);
+        return;
+      }
+
+      if (!item.dataUrl) {
+        setExtractionBlockedNote('No photograph image data URL available for analysis.');
+        setIsExtracting(false);
+        return;
+      }
+
+      // Extract raw base64 data
+      const commaIdx = item.dataUrl.indexOf(',');
+      const base64Data = commaIdx !== -1 ? item.dataUrl.substring(commaIdx + 1) : item.dataUrl;
+
+      const multimodalContent = [
+        instrumentExtractionPrompt,
+        {
+          inlineData: {
+            mimeType: item.type || 'image/png',
+            data: base64Data,
+          },
+        },
+      ];
+
+      const res = await executeInference(
+        firebase,
+        multimodalContent,
+        'ONLY_ON_DEVICE',
+        undefined,
+        'private_raw_data'
+      );
+
+      if (!res.success) {
+        setExtractionBlockedNote(`Inference blocked: ${res.error}`);
+        setIsExtracting(false);
+        return;
+      }
+
+      const parsed = parseModelJson(InstrumentExtractionSchema, res.text);
+      if (parsed.ok) {
+        setExtractedData(parsed.value);
+        showToast(`Extracted instrument: ${parsed.value.instrumentType}`);
+      } else {
+        setExtractionBlockedNote(`Extraction validation failed: ${parsed.error}`);
+      }
+    } catch (err: any) {
+      setExtractionBlockedNote(`Error during analysis: ${err?.message || err}`);
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const handleInitializeDeviceModel = async () => {
+    setIsInitializingModel(true);
+    try {
+      const res = await initializeOnDeviceModel(firebase);
+      if (res.success) {
+        showToast('On-device model initialized successfully.');
+        setExtractionBlockedNote(null);
+      } else {
+        showToast(`Model init failed: ${res.error}`);
+      }
+    } finally {
+      setIsInitializingModel(false);
+    }
+  };
 
   const handleRunComparison = () => {
-    // Construct instrument extraction payload
-    const extraction: InstrumentExtraction = {
-      instrumentType: 'digital_multimeter',
-      visibleReading: Number(observedValue) || 2.0,
-      visibleUnit: observedUnit,
-      instrumentSettings: 'DC Range 20V',
-      readability: 'clear',
-      uncertaintyNotes: ['Clear seven-segment digital LCD readout'],
-    };
+    setComparisonVerdict(null);
 
-    const res = compareInstrumentEvidence({
-      evidence: extraction,
-      recorded: { value: Number(observedValue) || 2.0, unit: observedUnit },
-      sameObservation: true,
-      relativeTolerancePercent: 2.0,
-      absoluteToleranceInBaseUnit: 0.05,
-    });
+    if (comparisonMode === 'extracted') {
+      if (!extractedData) {
+        setComparisonVerdict({
+          status: 'review_required',
+          reason: 'Execute photo extraction first or switch to manual comparison mode.',
+        });
+        return;
+      }
 
-    setComparisonResult(
-      res.status === 'consistent'
-        ? `Consistent: ${res.reason}`
-        : `Discrepancy: ${res.reason}`
-    );
+      const parsedVal = Number(recordedValue);
+      if (!Number.isFinite(parsedVal)) {
+        setComparisonVerdict({
+          status: 'review_required',
+          reason: 'Enter a valid numeric recorded trial observation.',
+        });
+        return;
+      }
+
+      const res = compareInstrumentEvidence({
+        evidence: extractedData,
+        recorded: { value: parsedVal, unit: recordedUnit },
+        sameObservation,
+        relativeTolerancePercent: 2.0,
+        absoluteToleranceInBaseUnit: 0.05,
+      });
+
+      setComparisonVerdict(res);
+    } else {
+      // Explicitly labeled Manual comparison between two independent values
+      const val1 = Number(recordedValue);
+      const val2 = Number(manualBenchValue);
+      if (!Number.isFinite(val1) || !Number.isFinite(val2)) {
+        setComparisonVerdict({
+          status: 'review_required',
+          reason: 'Enter two valid numeric readings to compare manually.',
+        });
+        return;
+      }
+
+      const syntheticEvidence: InstrumentExtraction = {
+        instrumentType: 'digital_multimeter',
+        visibleReading: val2,
+        visibleUnit: manualBenchUnit,
+        instrumentSettings: null,
+        readability: 'clear',
+        uncertaintyNotes: ['Manual benchmark observation entered by researcher'],
+      };
+
+      const res = compareInstrumentEvidence({
+        evidence: syntheticEvidence,
+        recorded: { value: val1, unit: recordedUnit },
+        sameObservation,
+        relativeTolerancePercent: 2.0,
+        absoluteToleranceInBaseUnit: 0.05,
+      });
+
+      setComparisonVerdict(res);
+    }
   };
 
   return (
@@ -71,14 +211,77 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
           <p>{item.type}</p>
         </div>
 
+        {/* Multimodal Analysis Actions */}
+        {isImage && (
+          <div style={{ marginTop: '8px' }}>
+            <button
+              className="btn ghost"
+              style={{ fontSize: '11px', padding: '3px 8px', width: '100%', justifyContent: 'center' }}
+              onClick={handleAnalyzePhoto}
+              disabled={isExtracting}
+            >
+              <Camera size={12} />
+              <span>{isExtracting ? 'Analyzing photo...' : 'Analyze with On-Device AI'}</span>
+            </button>
+
+            {extractionBlockedNote && (
+              <div
+                className="callout"
+                style={{
+                  background: 'var(--warn-bg)',
+                  borderColor: 'var(--warn)',
+                  padding: '6px 8px',
+                  marginTop: '6px',
+                  fontSize: '11px',
+                }}
+              >
+                <div style={{ color: 'var(--warn)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <AlertTriangle size={12} />
+                  <span>Honest Blocked State</span>
+                </div>
+                <p style={{ marginTop: '2px', color: 'var(--ink)' }}>{extractionBlockedNote}</p>
+                <button
+                  className="btn ghost"
+                  style={{ fontSize: '10px', padding: '2px 6px', marginTop: '4px' }}
+                  onClick={handleInitializeDeviceModel}
+                  disabled={isInitializingModel}
+                >
+                  {isInitializingModel ? 'Initializing...' : 'Initialize / Download Model'}
+                </button>
+              </div>
+            )}
+
+            {extractedData && (
+              <div
+                style={{
+                  marginTop: '6px',
+                  padding: '6px',
+                  background: 'var(--paper)',
+                  borderRadius: 'var(--radius)',
+                  fontSize: '11px',
+                  border: '1px solid var(--line)',
+                }}
+              >
+                <div style={{ fontWeight: 600, color: 'var(--green-dark)', marginBottom: '2px' }}>
+                  AI Extraction ({extractedData.readability})
+                </div>
+                <div>Instrument: {extractedData.instrumentType}</div>
+                <div>Reading: {extractedData.visibleReading !== null ? `${extractedData.visibleReading} ${extractedData.visibleUnit}` : 'Obscured'}</div>
+                {extractedData.instrumentSettings && <div>Settings: {extractedData.instrumentSettings}</div>}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Verification & Comparison Panel */}
         <div className="btns" style={{ marginTop: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
           <button
             className="btn ghost"
             style={{ fontSize: '11px', padding: '2px 6px' }}
-            onClick={() => setShowVerification(!showVerification)}
+            onClick={() => setShowComparison(!showComparison)}
           >
             <CheckCircle2 size={12} />
-            <span>{showVerification ? 'Hide comparison' : 'Compare reading'}</span>
+            <span>{showComparison ? 'Hide comparison' : 'Compare with reading'}</span>
           </button>
 
           {onDelete && (
@@ -88,42 +291,125 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, onDelete }) =>
           )}
         </div>
 
-        {showVerification && (
-          <div style={{ marginTop: '8px', padding: '6px', background: 'var(--paper)', borderRadius: 'var(--radius)', border: '1px solid var(--line)' }}>
-            <div style={{ fontSize: '11px', fontWeight: 600, marginBottom: '4px' }}>
-              Instrument Verification
+        {showComparison && (
+          <div style={{ marginTop: '8px', padding: '8px', background: 'var(--paper)', borderRadius: 'var(--radius)', border: '1px solid var(--line)' }}>
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '6px' }}>
+              <button
+                type="button"
+                className={`btn ${comparisonMode === 'extracted' ? 'primary' : 'ghost'}`}
+                style={{ fontSize: '10px', padding: '2px 6px' }}
+                onClick={() => setComparisonMode('extracted')}
+              >
+                AI Extracted
+              </button>
+              <button
+                type="button"
+                className={`btn ${comparisonMode === 'manual' ? 'primary' : 'ghost'}`}
+                style={{ fontSize: '10px', padding: '2px 6px' }}
+                onClick={() => setComparisonMode('manual')}
+              >
+                Manual comparison
+              </button>
             </div>
-            <div style={{ display: 'flex', gap: '4px', marginBottom: '4px' }}>
+
+            <label style={{ fontSize: '11px', display: 'block', marginBottom: '2px' }}>
+              Recorded trial observation:
+            </label>
+            <div style={{ display: 'flex', gap: '4px', marginBottom: '6px' }}>
               <input
                 type="number"
                 step="any"
-                value={observedValue}
-                onChange={(e) => setObservedValue(e.target.value)}
-                style={{ width: '60px', padding: '2px 4px', fontSize: '11px' }}
-                placeholder="2.00"
+                value={recordedValue}
+                onChange={(e) => setRecordedValue(e.target.value)}
+                style={{ width: '65px', padding: '2px 4px', fontSize: '11px' }}
+                placeholder="e.g. 2.00"
               />
               <select
-                value={observedUnit}
-                onChange={(e) => setObservedUnit(e.target.value as any)}
+                value={recordedUnit}
+                onChange={(e) => setRecordedUnit(e.target.value as MeasurementUnit)}
                 style={{ width: '55px', padding: '2px 4px', fontSize: '11px' }}
               >
                 <option value="V">V</option>
                 <option value="mV">mV</option>
-                <option value="mA">mA</option>
                 <option value="A">A</option>
+                <option value="mA">mA</option>
                 <option value="Ω">Ω</option>
               </select>
-              <button
-                className="btn primary"
-                style={{ fontSize: '10px', padding: '2px 6px' }}
-                onClick={handleRunComparison}
-              >
-                Check
-              </button>
             </div>
-            {comparisonResult && (
-              <div style={{ fontSize: '10px', color: comparisonResult.startsWith('Consistent') ? 'var(--green-dark)' : 'var(--warn)' }}>
-                {comparisonResult}
+
+            {comparisonMode === 'manual' && (
+              <>
+                <label style={{ fontSize: '11px', display: 'block', marginBottom: '2px' }}>
+                  Reference / benchmark reading:
+                </label>
+                <div style={{ display: 'flex', gap: '4px', marginBottom: '6px' }}>
+                  <input
+                    type="number"
+                    step="any"
+                    value={manualBenchValue}
+                    onChange={(e) => setManualBenchValue(e.target.value)}
+                    style={{ width: '65px', padding: '2px 4px', fontSize: '11px' }}
+                    placeholder="e.g. 2.02"
+                  />
+                  <select
+                    value={manualBenchUnit}
+                    onChange={(e) => setManualBenchUnit(e.target.value as MeasurementUnit)}
+                    style={{ width: '55px', padding: '2px 4px', fontSize: '11px' }}
+                  >
+                    <option value="V">V</option>
+                    <option value="mV">mV</option>
+                    <option value="A">A</option>
+                    <option value="mA">mA</option>
+                    <option value="Ω">Ω</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            <div style={{ marginBottom: '6px' }}>
+              <label style={{ fontSize: '10px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <input
+                  type="checkbox"
+                  checked={sameObservation}
+                  onChange={(e) => setSameObservation(e.target.checked)}
+                />
+                Confirm photograph and observation refer to exact same event
+              </label>
+            </div>
+
+            <button
+              className="btn primary"
+              style={{ fontSize: '10px', padding: '2px 8px', width: '100%' }}
+              onClick={handleRunComparison}
+            >
+              Verify reading agreement
+            </button>
+
+            {comparisonVerdict && (
+              <div
+                style={{
+                  marginTop: '6px',
+                  padding: '4px 6px',
+                  borderRadius: '3px',
+                  fontSize: '10px',
+                  background:
+                    comparisonVerdict.status === 'consistent'
+                      ? 'var(--selected)'
+                      : comparisonVerdict.status === 'discrepancy'
+                      ? 'var(--error-bg)'
+                      : 'var(--warn-bg)',
+                  color:
+                    comparisonVerdict.status === 'consistent'
+                      ? 'var(--green-dark)'
+                      : comparisonVerdict.status === 'discrepancy'
+                      ? 'var(--error)'
+                      : 'var(--warn)',
+                }}
+              >
+                <strong>{comparisonVerdict.status.toUpperCase()}:</strong> {comparisonVerdict.reason}
+                {comparisonVerdict.absoluteDifference !== undefined && (
+                  <div>Delta: {comparisonVerdict.absoluteDifference.toFixed(4)} (Allowed: {comparisonVerdict.allowedDifference?.toFixed(4)})</div>
+                )}
               </div>
             )}
           </div>

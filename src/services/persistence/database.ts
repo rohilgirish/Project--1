@@ -49,6 +49,7 @@ export interface RunRevisionRecord {
   revisionNumber: number;
   createdAt: string;
   contentHash: string;
+  evidenceHashes?: Array<{ id: string; hash: string }>;
   snapshot: any;
 }
 

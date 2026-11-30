@@ -1,13 +1,16 @@
 import React, { useState, useMemo } from 'react';
-import { Download, Printer } from 'lucide-react';
+import { Download, Printer, Sparkles, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
 import { assessOhmTrial } from '../features/intelligence/verification';
 import { buildPassport, minimizePassport, Passport } from '../features/reports/passport';
 import { ReviewStatus } from '../features/review/reviewEngine';
+import { buildReportNarrativePrompt } from '../features/intelligence/prompts';
+import { executeInference, requestCloudConsent, ConsentPreview } from '../services/ai/aiGateway';
+import { Dialog } from '../components/feedback/Dialog';
 
 export const ReportsPage: React.FC = () => {
-  const { state } = useWorkspace();
+  const { state, firebase, showToast } = useWorkspace();
   const defaultRunId = state.runs[0]?.id || '';
   const [selectedRunId, setSelectedRunId] = useState(defaultRunId);
   const activeRunId = selectedRunId || defaultRunId;
@@ -17,12 +20,43 @@ export const ReportsPage: React.FC = () => {
   const comp = run ? calculateCompleteness(run.checks) : null;
   const gaps = run ? run.checks.filter((c) => !c.ok) : [];
 
+  // Cloud narrative state
+  const [cloudNarrative, setCloudNarrative] = useState<string | null>(null);
+  const [isNarrativeLoading, setIsNarrativeLoading] = useState(false);
+  const [narrativeError, setNarrativeError] = useState<string | null>(null);
+  const [consentPreview, setConsentPreview] = useState<{
+    preview: ConsentPreview;
+    approve: () => any;
+    narrativePrompt: string;
+  } | null>(null);
+
+  // Check for dangling evidence references in findings
+  const brokenEvidenceRefs = useMemo<string[]>(() => {
+    if (!run) return [];
+    const realIds = new Set(run.evidence.map((e) => e.id));
+    const broken: string[] = [];
+    run.findings.forEach((f) => {
+      (f.evidenceIds || []).forEach((id) => {
+        if (!realIds.has(id)) {
+          broken.push(`Finding "${f.title}" references missing evidence ID "${id}"`);
+        }
+      });
+    });
+    return broken;
+  }, [run]);
+
   const passport = useMemo<Passport | null>(() => {
     if (!run) return null;
+    if (brokenEvidenceRefs.length > 0) {
+      // Surface broken evidence references and block strict passport
+      return null;
+    }
+
     try {
       const nominal = protocol?.nominal ?? 220;
+      const tolerance = protocol?.tolerancePercent ?? 5;
       const trials = run.measurements.map((m) => {
-        const check = assessOhmTrial(m.v, m.i, nominal, 5);
+        const check = assessOhmTrial(m.v, m.i, nominal, tolerance);
         const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;
         return {
           resistanceOhm,
@@ -30,16 +64,13 @@ export const ReportsPage: React.FC = () => {
         };
       });
 
-      // Avoid broken references in passport
-      const evidenceSet = new Set(run.evidence.map((e) => e.id));
-      run.findings.forEach((f) => {
-        (f.evidenceIds || []).forEach((id) => evidenceSet.add(id));
-      });
+      const realEvidenceIds = run.evidence.map((e) => e.id);
+      const revNumber = run.reviews.length + 1;
 
       return buildPassport({
         runId: run.id,
-        runRevisionId: `${run.id}:rev_current`,
-        protocolVersionId: `${run.protocolId}:v${run.protocolVersion}`,
+        runRevisionId: `REV-${run.id}-${revNumber}`,
+        protocolVersionId: `PV-${run.protocolId}-v${run.protocolVersion}`,
         createdAt: run.created,
         checks: run.checks.map((c) => ({ id: c.id, satisfied: c.ok })),
         trials,
@@ -48,13 +79,69 @@ export const ReportsPage: React.FC = () => {
           status: (f.status || 'Open') as ReviewStatus,
           evidenceIds: f.evidenceIds || [],
         })),
-        evidenceIds: Array.from(evidenceSet),
+        evidenceIds: realEvidenceIds,
       });
     } catch (err) {
       console.warn('Could not construct strict passport:', err);
       return null;
     }
-  }, [run, protocol]);
+  }, [run, protocol, brokenEvidenceRefs]);
+
+  const handleOpenNarrativeConsent = async () => {
+    if (!passport) {
+      showToast('Strict passport must be valid before requesting cloud narrative.');
+      return;
+    }
+    setNarrativeError(null);
+
+    try {
+      const minimized = minimizePassport(passport);
+      const narrativePrompt = buildReportNarrativePrompt(JSON.stringify(minimized));
+      const prep = await requestCloudConsent(
+        { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
+        narrativePrompt
+      );
+
+      setConsentPreview({
+        preview: prep.preview,
+        approve: prep.approve,
+        narrativePrompt,
+      });
+    } catch (err: any) {
+      setNarrativeError(`Consent preparation error: ${err?.message || err}`);
+    }
+  };
+
+  const handleApproveAndGenerateNarrative = async () => {
+    if (!consentPreview) return;
+    setIsNarrativeLoading(true);
+    setNarrativeError(null);
+
+    try {
+      // User gesture single-use approval grant
+      const grant = consentPreview.approve();
+
+      const res = await executeInference(
+        firebase,
+        consentPreview.narrativePrompt,
+        'ONLY_IN_CLOUD',
+        grant,
+        'approved_sanitized_summary'
+      );
+
+      if (res.success) {
+        setCloudNarrative(res.sanitizedText);
+        showToast('Generated cloud documentation narrative with App Check attestation.');
+        setConsentPreview(null);
+      } else {
+        setNarrativeError(`Cloud generation failed: ${res.error}`);
+      }
+    } catch (err: any) {
+      setNarrativeError(`Execution error: ${err?.message || err}`);
+    } finally {
+      setIsNarrativeLoading(false);
+    }
+  };
 
   const handleExportJson = () => {
     if (!run) return;
@@ -68,6 +155,7 @@ export const ReportsPage: React.FC = () => {
         exportedAt: new Date().toISOString(),
         passport,
         minimized,
+        cloudNarrative: cloudNarrative || null,
         run,
         protocol,
         completeness: comp,
@@ -82,6 +170,7 @@ export const ReportsPage: React.FC = () => {
         run,
         protocol,
         completeness: comp,
+        brokenEvidenceRefs,
       };
     }
 
@@ -122,6 +211,11 @@ export const ReportsPage: React.FC = () => {
             </select>
           </div>
 
+          <button className="btn ghost" onClick={handleOpenNarrativeConsent} disabled={!passport}>
+            <Sparkles size={14} />
+            <span>AI Narrative (Cloud)</span>
+          </button>
+
           <button className="btn ghost" onClick={handleExportJson}>
             <Download size={14} />
             <span>Export JSON</span>
@@ -134,6 +228,18 @@ export const ReportsPage: React.FC = () => {
         </div>
       </div>
 
+      {brokenEvidenceRefs.length > 0 && (
+        <div className="callout" style={{ background: 'var(--error-bg)', borderColor: 'var(--error)', marginBottom: '16px' }}>
+          <div style={{ color: 'var(--error)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <AlertTriangle size={14} />
+            <span>Integrity Failure: Dangling Evidence Reference</span>
+          </div>
+          <p className="small" style={{ marginTop: '4px', color: 'var(--ink)' }}>
+            Strict passport generation blocked: {brokenEvidenceRefs.join('; ')}. Real evidence records must exist for every referenced ID.
+          </p>
+        </div>
+      )}
+
       {run && (
         <div className="report">
           <div className="eyebrow" style={{ color: 'var(--green)', marginBottom: '4px' }}>
@@ -141,7 +247,7 @@ export const ReportsPage: React.FC = () => {
           </div>
           <h1>{run.title}</h1>
           <div className="report-meta">
-            {run.id} · Protocol v{run.protocolVersion} ·{' '}
+            {run.id} · Protocol v{run.protocolVersion} · Revision REV-{run.id}-{run.reviews.length + 1} ·{' '}
             {new Date(run.created).toLocaleDateString(undefined, {
               year: 'numeric',
               month: 'short',
@@ -153,6 +259,20 @@ export const ReportsPage: React.FC = () => {
             <strong>Scientific Integrity Disclaimer:</strong> This report describes recorded documentation ({comp?.done}/{comp?.total} checks satisfied).
             It does not certify that the experiment was performed correctly or is reproducible.
           </div>
+
+          {cloudNarrative && (
+            <div className="section" style={{ background: 'var(--paper)', border: '1px solid var(--line)', padding: '16px', borderRadius: 'var(--radius)', marginBottom: '24px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
+                <ShieldCheck size={16} color="var(--green)" />
+                <h3 style={{ margin: 0, fontSize: '13px', color: 'var(--green-dark)' }}>
+                  Cloud Documentation Narrative (Consent-Gated & Sanitized)
+                </h3>
+              </div>
+              <p className="small" style={{ lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {cloudNarrative}
+              </p>
+            </div>
+          )}
 
           <div className="stats" style={{ marginBottom: '24px' }}>
             <div className="stat">
@@ -172,6 +292,22 @@ export const ReportsPage: React.FC = () => {
               <div className="label">Unresolved Gaps</div>
             </div>
           </div>
+
+          {passport && (
+            <div className="section" style={{ marginBottom: '24px', padding: '12px', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 'var(--radius)' }}>
+              <h3 style={{ fontSize: '12px', textTransform: 'uppercase', color: 'var(--muted)', letterSpacing: '0.04em', marginBottom: '8px' }}>
+                Strict Reproducibility Passport Aggregates
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', fontSize: '12px' }}>
+                <div><strong>Valid Measurements:</strong> {passport.measurements.valid} / {passport.measurements.total}</div>
+                <div><strong>Mean Resistance:</strong> {passport.measurements.meanResistanceOhm !== null ? `${passport.measurements.meanResistanceOhm.toFixed(2)} Ω` : '—'}</div>
+                <div><strong>Within Tolerance:</strong> {passport.measurements.withinTolerance}</div>
+                <div><strong>Outside Tolerance:</strong> {passport.measurements.outsideTolerance}</div>
+                <div><strong>Needs Review:</strong> {passport.measurements.needsReview}</div>
+                <div><strong>Outstanding Findings:</strong> {passport.findings.outstanding} / {passport.findings.total}</div>
+              </div>
+            </div>
+          )}
 
           <h2>Protocol requirements</h2>
           <div className="table-wrap" style={{ margin: '8px 0 20px' }}>
@@ -277,6 +413,48 @@ export const ReportsPage: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* Cloud Consent Preview Dialog */}
+      <Dialog
+        isOpen={Boolean(consentPreview)}
+        title="Explicit Cloud Consent Authorization"
+        onClose={() => setConsentPreview(null)}
+        footer={
+          <>
+            <button className="btn ghost" onClick={() => setConsentPreview(null)}>
+              Reject & Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={handleApproveAndGenerateNarrative}
+              disabled={isNarrativeLoading}
+            >
+              {isNarrativeLoading ? 'Generating narrative...' : 'Approve & Transmit (Single-Use Grant)'}
+            </button>
+          </>
+        }
+      >
+        <p className="small" style={{ marginBottom: '12px' }}>
+          Review the exact minimized summary payload before granting one-use consent. No photographs, bench notes, or student identities are included.
+        </p>
+
+        {narrativeError && (
+          <div className="callout" style={{ background: 'var(--error-bg)', borderColor: 'var(--error)', marginBottom: '12px' }}>
+            <p className="small" style={{ color: 'var(--error)', fontWeight: 500 }}>
+              {narrativeError}
+            </p>
+          </div>
+        )}
+
+        <div style={{ background: 'var(--paper)', padding: '10px', borderRadius: 'var(--radius)', border: '1px solid var(--line)', fontSize: '11px', fontFamily: 'monospace', maxHeight: '180px', overflowY: 'auto' }}>
+          <div><strong>Intent:</strong> ONLY_IN_CLOUD / minimized_summary</div>
+          <div><strong>Digest:</strong> {consentPreview?.preview.digest}</div>
+          <div style={{ marginTop: '8px' }}><strong>Exact Outgoing Prompt:</strong></div>
+          <pre style={{ whiteSpace: 'pre-wrap', marginTop: '4px' }}>
+            {consentPreview?.preview.exactRequest}
+          </pre>
+        </div>
+      </Dialog>
     </div>
   );
 };

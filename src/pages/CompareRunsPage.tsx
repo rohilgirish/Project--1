@@ -25,8 +25,9 @@ export const CompareRunsPage: React.FC = () => {
     try {
       const proto = run.protocolSnapshot || state.protocols.find((p) => p.id === run.protocolId);
       const nominal = proto?.nominal ?? 220;
+      const tolerance = proto?.tolerancePercent ?? 5;
       const trials = run.measurements.map((m) => {
-        const check = assessOhmTrial(m.v, m.i, nominal, 5);
+        const check = assessOhmTrial(m.v, m.i, nominal, tolerance);
         const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;
         return {
           resistanceOhm,
@@ -34,15 +35,13 @@ export const CompareRunsPage: React.FC = () => {
         };
       });
 
-      const evidenceSet = new Set(run.evidence.map((e) => e.id));
-      run.findings.forEach((f) => {
-        (f.evidenceIds || []).forEach((id) => evidenceSet.add(id));
-      });
+      const realEvidenceIds = run.evidence.map((e) => e.id);
+      const revNumber = run.reviews.length + 1;
 
       return buildPassport({
         runId: run.id,
-        runRevisionId: `${run.id}:rev_current`,
-        protocolVersionId: `${run.protocolId}:v${run.protocolVersion}`,
+        runRevisionId: `REV-${run.id}-${revNumber}`,
+        protocolVersionId: `PV-${run.protocolId}-v${run.protocolVersion}`,
         createdAt: run.created,
         checks: run.checks.map((c) => ({ id: c.id, satisfied: c.ok })),
         trials,
@@ -51,7 +50,7 @@ export const CompareRunsPage: React.FC = () => {
           status: (f.status || 'Open') as ReviewStatus,
           evidenceIds: f.evidenceIds || [],
         })),
-        evidenceIds: Array.from(evidenceSet),
+        evidenceIds: realEvidenceIds,
       });
     } catch {
       return null;

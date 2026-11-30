@@ -215,4 +215,42 @@ describe('Phase 3 Hardening & Issue #3 Remediation Suite', () => {
     expect(reloadedLT003?.protocolSnapshot?.version).toBe('1.1');
     expect(reloadedLT003?.protocolSnapshot?.nominal).toBe(330);
   });
+
+  it('8. Revision increments are allocated atomically in saveWorkspace with evidence hashes', async () => {
+    const initialWorkspace = await adapter.loadWorkspace();
+    const run = initialWorkspace.runs.find((r) => r.id === 'LT-001')!;
+
+    // Perform two consecutive saves of LT-001 with modified notes
+    await adapter.saveWorkspace({
+      ...initialWorkspace,
+      runs: [{ ...run, notes: 'First updated note' }],
+    });
+
+    await adapter.saveWorkspace({
+      ...initialWorkspace,
+      runs: [{ ...run, notes: 'Second updated note' }],
+    });
+
+    const revs = await testDb.runRevisions.where('runId').equals('LT-001').toArray();
+    expect(revs.length).toBeGreaterThanOrEqual(2);
+
+    const latestRev = revs[revs.length - 1];
+    expect(latestRev.evidenceHashes).toBeDefined();
+    expect(Array.isArray(latestRev.evidenceHashes)).toBe(true);
+
+    // Attempting to overwrite an immutable protocol version with differing content fails
+    const proto = initialWorkspace.protocols.find((p) => p.id === 'P-001')!;
+    const tamperedProto = {
+      ...proto,
+      nominal: 9999, // tampered nominal without bumping version
+    };
+
+    await expect(
+      adapter.saveWorkspace({
+        ...initialWorkspace,
+        protocols: [tamperedProto],
+      })
+    ).rejects.toThrow('Cannot overwrite immutable protocol version record');
+  });
 });
+

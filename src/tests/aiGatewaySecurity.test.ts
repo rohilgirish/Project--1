@@ -6,6 +6,7 @@ import {
   computePayloadHash,
   getOrCreateModelInstance,
   clearModelInstanceCache,
+  consentGate,
   InferenceMode,
   PayloadClassification,
 } from '../services/ai/aiGateway';
@@ -17,6 +18,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
   beforeEach(async () => {
     clearModelInstanceCache();
+    consentGate.revoke();
     vi.restoreAllMocks();
     const existing = getApps();
     for (const a of existing) {
@@ -54,7 +56,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
     );
     expect(result.success).toBe(false);
     expect(result.source).toBe('none');
-    expect(result.error).toContain('Private raw bench data strictly fails closed');
+    expect(result.error).toContain('Private raw bench records strictly fail closed');
   });
 
   it('2. Bar private_raw_data from cloud-capable modes (PREFER_ON_DEVICE and ONLY_IN_CLOUD)', async () => {
@@ -62,7 +64,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
       getMockFirebase(),
       'V=5.0, I=22.7mA',
       'PREFER_ON_DEVICE',
-      'some-hash',
+      undefined,
       'private_raw_data'
     );
     expect(resPrefer.success).toBe(false);
@@ -72,19 +74,19 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
       getMockFirebase(),
       'V=5.0, I=22.7mA',
       'ONLY_IN_CLOUD',
-      'some-hash',
+      undefined,
       'private_raw_data'
     );
     expect(resCloud.success).toBe(false);
     expect(resCloud.error).toContain('Privacy violation: Private raw data');
   });
 
-  it('3. PREFER_ON_DEVICE allows cloud fallback for approved_sanitized_summary ONLY with valid consent hash', async () => {
+  it('3. PREFER_ON_DEVICE requires one-use ConsentGrant from consentGate and rejects string hashes', async () => {
     const summary = 'Ohm Law Run LT-001: 220 Ohm, Delta -0.22 Ohm';
     const payloadType: PayloadClassification = 'approved_sanitized_summary';
     const modelName = 'gemini-2.5-flash';
 
-    // Without consent hash: must fail
+    // Without consent grant: must fail
     const noConsent = await executeInference(
       getMockFirebase(),
       summary,
@@ -94,46 +96,92 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
       modelName
     );
     expect(noConsent.success).toBe(false);
-    expect(noConsent.error).toContain('requires explicit user consent hash');
+    expect(noConsent.error).toContain('requires explicit one-use user ConsentGrant');
 
-    // With invalid/mismatched consent hash: must fail
-    const mismatch = await executeInference(
+    // Passing legacy string hash: must be rejected
+    const stringHashAttempt = await executeInference(
       getMockFirebase(),
       summary,
       'PREFER_ON_DEVICE',
-      'bad-hash-12345',
+      'legacy-hash-string' as any,
       payloadType,
       modelName
     );
-    expect(mismatch.success).toBe(false);
-    expect(mismatch.error).toContain('Fallback consent mismatch');
+    expect(stringHashAttempt.success).toBe(false);
+    expect(stringHashAttempt.error).toContain('requires explicit one-use user ConsentGrant');
+
+    // With genuine one-use ConsentGrant: succeeds
+    const modelInstance = getOrCreateModelInstance(ai, modelName, InferenceMode.PREFER_ON_DEVICE);
+    vi.spyOn(modelInstance, 'generateContent').mockResolvedValue({
+      response: {
+        text: () => 'Cloud response text',
+        inferenceSource: 'in_cloud',
+      } as any,
+    } as any);
+
+    const prep = await consentGate.prepare(
+      { dataClass: 'minimized_summary', mode: 'PREFER_ON_DEVICE' },
+      summary
+    );
+    const grant = consentGate.approve(prep.id);
+
+    const result = await executeInference(
+      getMockFirebase(),
+      summary,
+      'PREFER_ON_DEVICE',
+      grant,
+      payloadType,
+      modelName
+    );
+    expect(result.success).toBe(true);
+
+    // Replay attack / reuse of consumed grant: strictly rejected
+    const replayResult = await executeInference(
+      getMockFirebase(),
+      summary,
+      'PREFER_ON_DEVICE',
+      grant,
+      payloadType,
+      modelName
+    );
+    expect(replayResult.success).toBe(false);
+    expect(replayResult.error).toContain('Consent gate error');
   });
 
-  it('4. ONLY_IN_CLOUD strictly requires matching cryptographic payload consent hash', async () => {
+  it('4. ONLY_IN_CLOUD strictly requires matching one-use ConsentGrant bound to exact payload', async () => {
     const payload = 'Synthesized test protocol summary';
     const payloadType: PayloadClassification = 'synthetic_demo';
     const modelName = 'gemini-2.5-flash';
 
-    const validHash = await computePayloadHash(payload, payloadType, modelName);
+    const prep = await consentGate.prepare(
+      { dataClass: 'synthetic', mode: 'ONLY_IN_CLOUD' },
+      payload
+    );
+    const grant = consentGate.approve(prep.id);
 
-    // Mismatched hash
+    // Mismatched / tampered payload
     const tampered = await executeInference(
       getMockFirebase(),
       payload + ' modified',
       'ONLY_IN_CLOUD',
-      validHash,
+      grant,
       payloadType,
       modelName
     );
     expect(tampered.success).toBe(false);
-    expect(tampered.error).toContain('Consent mismatch');
+    expect(tampered.error).toContain('Consent gate error');
   });
 
   it('5. Source attribution strictly defaults to "unknown" when inferenceSource is absent or unrecognized', async () => {
     const summary = 'Sanitized Summary';
     const payloadType: PayloadClassification = 'approved_sanitized_summary';
     const modelName = 'gemini-2.5-flash';
-    const validHash = await computePayloadHash(summary, payloadType, modelName);
+
+    const prep = await consentGate.prepare(
+      { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
+      summary
+    );
+    const grant = consentGate.approve(prep.id);
 
     const modelInstance = getOrCreateModelInstance(ai, modelName, InferenceMode.ONLY_IN_CLOUD);
     vi.spyOn(modelInstance, 'generateContent').mockResolvedValue({
@@ -147,7 +195,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
       getMockFirebase(),
       summary,
       'ONLY_IN_CLOUD',
-      validHash,
+      grant,
       payloadType,
       modelName
     );
@@ -160,7 +208,12 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
     const summary = 'Sanitized Summary 2';
     const payloadType: PayloadClassification = 'approved_sanitized_summary';
     const modelName = 'gemini-2.5-flash';
-    const validHash = await computePayloadHash(summary, payloadType, modelName);
+
+    const prep = await consentGate.prepare(
+      { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
+      summary
+    );
+    const grant = consentGate.approve(prep.id);
 
     const modelInstance = getOrCreateModelInstance(ai, modelName, InferenceMode.ONLY_IN_CLOUD);
     vi.spyOn(modelInstance, 'generateContent').mockResolvedValue({
@@ -174,7 +227,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
       getMockFirebase(),
       summary,
       'ONLY_IN_CLOUD',
-      validHash,
+      grant,
       payloadType,
       modelName
     );

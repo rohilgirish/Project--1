@@ -272,12 +272,14 @@ export class FirebaseTestHarness {
       const model = getModelForMode(this.system, InferenceMode.ONLY_IN_CLOUD);
       const res = await model.generateContent('ping');
       const text = res.response.text();
-      const source = (res.response as any).inferenceSource || 'in_cloud';
+      const source = (res.response as any)?.inferenceSource ?? 'unknown';
 
-      r.status = 'PASS';
+      r.status = source === 'in_cloud' ? 'PASS' : 'FAIL';
       r.actualSource = source;
       r.output = text;
-      r.evidence = `PASS: Cloud endpoint accepted request with App Check attestation. Response length: ${text.length} chars.`;
+      r.evidence = source === 'in_cloud'
+        ? `PASS: Cloud endpoint accepted request with App Check attestation. Response length: ${text.length} chars.`
+        : `FAIL: Expected inferenceSource 'in_cloud', received: ${source}.`;
     } catch (err: any) {
       r.status = 'BLOCKED';
       r.error = err?.message || String(err);
@@ -362,7 +364,7 @@ export class FirebaseTestHarness {
 
       const res = await model.generateContent(promptText);
       const text = res.response.text();
-      const source = (res.response as any).inferenceSource || 'on_device';
+      const source = (res.response as any)?.inferenceSource ?? 'unknown';
 
       r.actualSource = source;
       r.output = text;
@@ -458,7 +460,7 @@ Never guess obscured or missing digits. If any digit is unreadable, set visibleR
 
       const res = await model.generateContent([promptPart, imagePart]);
       const rawText = res.response.text();
-      const source = (res.response as any).inferenceSource || 'on_device';
+      const source = (res.response as any)?.inferenceSource ?? 'unknown';
 
       t05.actualSource = source;
       t05.output = rawText;
@@ -541,7 +543,7 @@ Never guess obscured or missing digits. If any digit is unreadable, set visibleR
       const prompt = `Synthesize a 2-sentence comparative scientific narrative for this approved summary: ${minimizedComparisonPayload}`;
       const res = await model.generateContent(prompt);
       const text = res.response.text();
-      const source = (res.response as any).inferenceSource || 'in_cloud';
+      const source = (res.response as any)?.inferenceSource ?? 'unknown';
 
       r.actualSource = source;
       r.output = text;

@@ -2,8 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MeasureTable } from '../components/scientific/MeasureTable';
 import { FindingCard } from '../components/scientific/FindingCard';
+import { EvidenceCard } from '../components/evidence/EvidenceCard';
 import { Finding } from '../domain/models/types';
 import { buildPassport, minimizePassport } from '../features/reports/passport';
+import { WorkspaceProvider } from '../state/WorkspaceContext';
 
 describe('Milestone UI Integration Tests', () => {
   it('MeasureTable renders deterministic scientific consistency tags when nominalOhm is supplied', () => {
@@ -97,5 +99,75 @@ describe('Milestone UI Integration Tests', () => {
     const minimized = minimizePassport(passport);
     expect(minimized.documentation.satisfied).toBe(2);
     expect(minimized.measurements.valid).toBe(2);
+  });
+
+  it('buildPassport strictly rejects dangling evidence references in findings', () => {
+    expect(() =>
+      buildPassport({
+        runId: 'LT-001',
+        runRevisionId: 'LT-001:rev1',
+        protocolVersionId: 'P-001:v1.0',
+        createdAt: new Date().toISOString(),
+        checks: [{ id: 'c1', satisfied: true }],
+        trials: [{ resistanceOhm: 220, consistency: 'within_tolerance' }],
+        findings: [
+          {
+            id: 'f1',
+            status: 'Open',
+            evidenceIds: ['E-NONEXISTENT'],
+          },
+        ],
+        evidenceIds: ['E-001'],
+      })
+    ).toThrow('Broken evidence reference');
+  });
+
+  it('EvidenceCard renders honest blocked status and provides independent manual comparison', () => {
+    const mockItem = {
+      id: 'E-001',
+      name: 'multimeter.jpg',
+      type: 'image/jpeg',
+      dataUrl: 'data:image/jpeg;base64,dGVzdA==',
+      step: 'S4',
+      created: new Date().toISOString(),
+    };
+
+    render(
+      <WorkspaceProvider>
+        <EvidenceCard item={mockItem} />
+      </WorkspaceProvider>
+    );
+
+    // Shows analyze photo button
+    const analyzeBtn = screen.getByRole('button', { name: /Analyze with On-Device AI/i });
+    expect(analyzeBtn).toBeDefined();
+
+    // Open comparison
+    const compareBtn = screen.getByRole('button', { name: /Compare with reading/i });
+    fireEvent.click(compareBtn);
+
+    // Switch to manual comparison
+    const manualBtn = screen.getByRole('button', { name: /Manual comparison/i });
+    fireEvent.click(manualBtn);
+
+    // Enter two distinct independent readings
+    const inputs = screen.getAllByRole('spinbutton');
+    // First input: recorded trial
+    fireEvent.change(inputs[0], { target: { value: '2.00' } });
+    // Second input: manual bench reference
+    fireEvent.change(inputs[1], { target: { value: '2.50' } });
+
+    // Verify reading agreement without sameObservation checked -> review_required
+    const verifyBtn = screen.getByRole('button', { name: /Verify reading agreement/i });
+    fireEvent.click(verifyBtn);
+    expect(screen.getByText(/Confirm the photo refers to the same observation/i)).toBeDefined();
+
+    // Check sameObservation
+    const checkbox = screen.getByRole('checkbox');
+    fireEvent.click(checkbox);
+    fireEvent.click(verifyBtn);
+
+    // Shows discrepancy because 2.00V vs 2.50V exceeds 2% tolerance
+    expect(screen.getByText(/DISCREPANCY/i)).toBeDefined();
   });
 });

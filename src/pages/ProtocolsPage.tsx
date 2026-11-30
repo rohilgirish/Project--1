@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, FileText } from 'lucide-react';
+import { Plus, FileText, Sparkles, AlertTriangle } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { Tag } from '../components/feedback/Tag';
 import { Dialog } from '../components/feedback/Dialog';
 import { Discipline, ProtocolStep } from '../domain/models/types';
-import { parseProtocolDraft } from '../features/intelligence/contracts';
+import { parseProtocolDraft, ProtocolDraft } from '../features/intelligence/contracts';
+import { buildProtocolExtractionPrompt } from '../features/intelligence/prompts';
+import {
+  executeInference,
+  checkPromptApiTextAvailability,
+  initializeOnDeviceModel,
+} from '../services/ai/aiGateway';
 
 export const ProtocolsPage: React.FC = () => {
-  const { state, createProtocol, showToast } = useWorkspace();
+  const { state, createProtocol, showToast, firebase } = useWorkspace();
   const navigate = useNavigate();
   const [isNewOpen, setIsNewOpen] = useState(false);
   const [isDraftOpen, setIsDraftOpen] = useState(false);
@@ -18,13 +24,17 @@ export const ProtocolsPage: React.FC = () => {
   const [discipline, setDiscipline] = useState<Discipline>('Physics');
   const [description, setDescription] = useState('');
   const [nominal, setNominal] = useState('220');
+  const [tolerancePercent, setTolerancePercent] = useState('5');
   const [requiredTrials, setRequiredTrials] = useState('3');
   const [parsedSteps, setParsedSteps] = useState<ProtocolStep[] | null>(null);
 
   // Draft extraction state
   const [sourceDoc, setSourceDoc] = useState('');
-  const [draftJsonInput, setDraftJsonInput] = useState('');
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [draftBlockedNote, setDraftBlockedNote] = useState<string | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [proposedDraft, setProposedDraft] = useState<ProtocolDraft | null>(null);
+  const [draftJsonInput, setDraftJsonInput] = useState('');
 
   const handleCreate = () => {
     if (!title.trim()) return alert('Please enter a protocol title.');
@@ -43,13 +53,81 @@ export const ProtocolsPage: React.FC = () => {
       steps,
       requiredTrials: Number(requiredTrials) || 3,
       nominal: Number(nominal) || 220,
+      tolerancePercent: Number(tolerancePercent) || 5,
     });
     setIsNewOpen(false);
     setParsedSteps(null);
+    setProposedDraft(null);
     navigate(`/protocols/${proto.id}`);
   };
 
-  const handleLoadSampleDraft = () => {
+  // Genuine Local On-Device AI Extraction using buildProtocolExtractionPrompt and executeInference
+  const handleExtractWithLocalAi = async () => {
+    setDraftBlockedNote(null);
+    setDraftError(null);
+    if (!sourceDoc.trim()) {
+      setDraftError('Please provide original laboratory document text to extract.');
+      return;
+    }
+
+    setIsExtracting(true);
+    try {
+      const ready = await checkPromptApiTextAvailability();
+      if (ready.availability !== 'available') {
+        setDraftBlockedNote(
+          `Local Prompt API (Gemini Nano) is unavailable in this environment (${ready.availability}): ${ready.notes}. Chrome Desktop with Prompt API enabled is required.`
+        );
+        setIsExtracting(false);
+        return;
+      }
+
+      const prompt = buildProtocolExtractionPrompt(sourceDoc);
+      const res = await executeInference(
+        firebase,
+        prompt,
+        'ONLY_ON_DEVICE',
+        undefined,
+        'public_protocol'
+      );
+
+      if (!res.success) {
+        setDraftBlockedNote(`Local inference failed: ${res.error}`);
+        setIsExtracting(false);
+        return;
+      }
+
+      const parsed = parseProtocolDraft(res.text, sourceDoc);
+      if (!parsed.ok) {
+        setDraftError(`Protocol extraction validation error: ${parsed.error}`);
+        return;
+      }
+
+      setProposedDraft(parsed.value);
+      setDraftJsonInput(JSON.stringify(parsed.value, null, 2));
+      showToast('Protocol draft extracted locally. Review proposed fields.');
+    } catch (err: any) {
+      setDraftError(`Extraction error: ${err?.message || err}`);
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const handleInitializeDeviceModel = async () => {
+    try {
+      const res = await initializeOnDeviceModel(firebase);
+      if (res.success) {
+        showToast('Device model initialized.');
+        setDraftBlockedNote(null);
+      } else {
+        showToast(`Model init failed: ${res.error}`);
+      }
+    } catch (err: any) {
+      showToast(`Model init error: ${err?.message || err}`);
+    }
+  };
+
+  // Load verified synthetic test fixture for offline testing
+  const handleLoadSyntheticFixture = () => {
     const sampleDoc = `PHYSICS 201: Verification of Ohm's Law in DC Circuits
 Students must measure the characteristic resistance of a 220 ohm test resistor.
 Step 1: Record the color-code nominal resistance of 220 ohm.
@@ -57,48 +135,47 @@ Step 2: Note the DC power supply voltage limit and multimeter scale range.
 Step 3: Collect exactly 3 paired voltage and current readings across the resistor.
 Step 4: Attach bench instrument photographs as experimental evidence.`;
 
-    const sampleJson = JSON.stringify(
-      {
-        title: "Verification of Ohm's Law in DC Circuits",
-        description: "Standard undergraduate teaching-lab Ohm's law measurement protocol.",
-        steps: [
-          { text: "Record nominal resistor color-code resistance", kind: "resistor", sourceQuote: "nominal resistance of 220 ohm" },
-          { text: "Note power supply voltage limit and multimeter scale", kind: "settings", sourceQuote: "multimeter scale range" },
-          { text: "Collect paired voltage and current readings", kind: "trials", sourceQuote: "Collect exactly 3 paired voltage and current readings" },
-          { text: "Attach instrument photographs as evidence", kind: "evidence", sourceQuote: "Attach bench instrument photographs" },
-        ],
-        requiredTrials: { value: 3, sourceQuote: "Collect exactly 3 paired voltage and current readings" },
-        nominalResistanceOhm: { value: 220, sourceQuote: "220 ohm test resistor" },
-        tolerancePercent: null,
-        unresolved: [],
-      },
-      null,
-      2
-    );
+    const sampleDraft: ProtocolDraft = {
+      title: "Verification of Ohm's Law in DC Circuits",
+      description: "Standard undergraduate teaching-lab Ohm's law measurement protocol.",
+      steps: [
+        { text: "Record nominal resistor color-code resistance", kind: "resistor", sourceQuote: "nominal resistance of 220 ohm" },
+        { text: "Note power supply voltage limit and multimeter scale", kind: "settings", sourceQuote: "multimeter scale range" },
+        { text: "Collect paired voltage and current readings", kind: "trials", sourceQuote: "Collect exactly 3 paired voltage and current readings" },
+        { text: "Attach instrument photographs as evidence", kind: "evidence", sourceQuote: "Attach bench instrument photographs" },
+      ],
+      requiredTrials: { value: 3, sourceQuote: "Collect exactly 3 paired voltage and current readings" },
+      nominalResistanceOhm: { value: 220, sourceQuote: "220 ohm test resistor" },
+      tolerancePercent: null,
+      unresolved: [],
+    };
 
     setSourceDoc(sampleDoc);
-    setDraftJsonInput(sampleJson);
+    setProposedDraft(sampleDraft);
+    setDraftJsonInput(JSON.stringify(sampleDraft, null, 2));
     setDraftError(null);
+    setDraftBlockedNote(null);
+    showToast('Loaded synthetic test fixture. Review before applying.');
   };
 
-  const handleVerifyAndApplyDraft = () => {
+  const handleApplyDraft = () => {
     setDraftError(null);
-    if (!sourceDoc.trim()) {
-      setDraftError('Please provide original source document text.');
-      return;
+    let draft = proposedDraft;
+
+    if (!draft && draftJsonInput.trim()) {
+      const res = parseProtocolDraft(draftJsonInput, sourceDoc);
+      if (!res.ok) {
+        setDraftError(res.error);
+        return;
+      }
+      draft = res.value;
     }
-    if (!draftJsonInput.trim()) {
-      setDraftError('Please provide model-generated JSON draft.');
+
+    if (!draft) {
+      setDraftError('No validated draft available to apply.');
       return;
     }
 
-    const res = parseProtocolDraft(draftJsonInput, sourceDoc);
-    if (!res.ok) {
-      setDraftError(res.error);
-      return;
-    }
-
-    const draft = res.value;
     setTitle(draft.title);
     setDescription(draft.description);
     if (draft.nominalResistanceOhm) {
@@ -106,6 +183,9 @@ Step 4: Attach bench instrument photographs as experimental evidence.`;
     }
     if (draft.requiredTrials) {
       setRequiredTrials(String(draft.requiredTrials.value));
+    }
+    if (draft.tolerancePercent) {
+      setTolerancePercent(String(draft.tolerancePercent.value));
     }
 
     const steps: ProtocolStep[] = draft.steps.map((s, idx) => ({
@@ -117,7 +197,7 @@ Step 4: Attach bench instrument photographs as experimental evidence.`;
 
     setIsDraftOpen(false);
     setIsNewOpen(true);
-    showToast('Verified draft applied with verbatim quotations. Review before saving.');
+    showToast('Verified draft applied to form. Inspect and confirm tolerance before saving.');
   };
 
   return (
@@ -243,14 +323,26 @@ Step 4: Attach bench instrument photographs as experimental evidence.`;
           </div>
         </div>
 
-        <div className="field">
-          <label htmlFor="proto-nominal">Nominal resistance (Ω)</label>
-          <input
-            id="proto-nominal"
-            type="number"
-            value={nominal}
-            onChange={(e) => setNominal(e.target.value)}
-          />
+        <div className="grid2">
+          <div className="field">
+            <label htmlFor="proto-nominal">Nominal resistance (Ω)</label>
+            <input
+              id="proto-nominal"
+              type="number"
+              value={nominal}
+              onChange={(e) => setNominal(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="proto-tol">Comparison tolerance (±%)</label>
+            <input
+              id="proto-tol"
+              type="number"
+              value={tolerancePercent}
+              onChange={(e) => setTolerancePercent(e.target.value)}
+            />
+          </div>
         </div>
 
         <div className="field">
@@ -267,53 +359,99 @@ Step 4: Attach bench instrument photographs as experimental evidence.`;
 
       <Dialog
         isOpen={isDraftOpen}
-        title="Draft Protocol from Document"
+        title="Draft Protocol from Laboratory Document"
         onClose={() => setIsDraftOpen(false)}
         footer={
           <>
-            <button className="btn ghost" onClick={handleLoadSampleDraft}>
-              Load sample syllabus
+            <button className="btn ghost" onClick={handleLoadSyntheticFixture}>
+              Synthetic Test Fixture (Offline Demo)
             </button>
             <button className="btn ghost" onClick={() => setIsDraftOpen(false)}>
               Cancel
             </button>
-            <button className="btn primary" onClick={handleVerifyAndApplyDraft}>
-              Verify quotes & use draft
+            <button className="btn primary" onClick={handleApplyDraft}>
+              Apply draft to protocol form
             </button>
           </>
         }
       >
         <p className="small muted" style={{ marginBottom: '12px' }}>
-          Draft only. Quotes must appear verbatim in the source document. No AI output can approve or activate a protocol without human review.
+          Extraction runs strictly on-device. Source quotes must appear verbatim in the document. A human must review every draft before saving.
         </p>
+
+        {draftBlockedNote && (
+          <div className="callout" style={{ background: 'var(--warn-bg)', borderColor: 'var(--warn)', marginBottom: '12px' }}>
+            <div style={{ color: 'var(--warn)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <AlertTriangle size={13} />
+              <span>Honest Blocked State</span>
+            </div>
+            <p className="small" style={{ marginTop: '2px', color: 'var(--ink)' }}>{draftBlockedNote}</p>
+            <button
+              className="btn ghost"
+              style={{ fontSize: '10px', padding: '2px 6px', marginTop: '4px' }}
+              onClick={handleInitializeDeviceModel}
+            >
+              Initialize / Download Model
+            </button>
+          </div>
+        )}
 
         {draftError && (
           <div className="callout" style={{ background: 'var(--error-bg)', borderColor: 'var(--error)', marginBottom: '12px' }}>
             <p className="small" style={{ color: 'var(--error)', fontWeight: 500 }}>
-              Draft validation error: {draftError}
+              {draftError}
             </p>
           </div>
         )}
 
         <div className="field">
-          <label htmlFor="draft-source">Original laboratory source text</label>
+          <label htmlFor="draft-source">Original laboratory source document text</label>
           <textarea
             id="draft-source"
             value={sourceDoc}
             onChange={(e) => setSourceDoc(e.target.value)}
-            placeholder="Paste syllabus, protocol handbook, or laboratory instructions..."
+            placeholder="Paste syllabus, lab manual section, or experimental requirements..."
             rows={4}
           />
         </div>
 
+        <div className="btns" style={{ marginBottom: '12px' }}>
+          <button
+            className="btn primary"
+            style={{ fontSize: '11px', padding: '4px 10px' }}
+            onClick={handleExtractWithLocalAi}
+            disabled={isExtracting}
+          >
+            <Sparkles size={12} />
+            <span>{isExtracting ? 'Extracting with Prompt API...' : 'Extract with Local AI (On-Device)'}</span>
+          </button>
+        </div>
+
+        {proposedDraft && (
+          <div style={{ padding: '8px', background: 'var(--paper)', borderRadius: 'var(--radius)', border: '1px solid var(--line)', marginBottom: '12px', fontSize: '11px' }}>
+            <div style={{ fontWeight: 600, color: 'var(--green-dark)', marginBottom: '4px' }}>
+              Proposed Draft (Verbatim Quote Verification Passed)
+            </div>
+            <div><strong>Title:</strong> {proposedDraft.title}</div>
+            <div><strong>Required trials:</strong> {proposedDraft.requiredTrials?.value ?? 'Unspecified'} {proposedDraft.requiredTrials && `("${proposedDraft.requiredTrials.sourceQuote}")`}</div>
+            <div><strong>Nominal resistance:</strong> {proposedDraft.nominalResistanceOhm?.value ? `${proposedDraft.nominalResistanceOhm.value} Ω ("${proposedDraft.nominalResistanceOhm.sourceQuote}")` : 'Unspecified'}</div>
+            <div><strong>Tolerance:</strong> {proposedDraft.tolerancePercent?.value ? `${proposedDraft.tolerancePercent.value}% ("${proposedDraft.tolerancePercent.sourceQuote}")` : 'Not specified in text (Requires human review)'}</div>
+            {proposedDraft.unresolved.length > 0 && (
+              <div style={{ color: 'var(--warn)', marginTop: '4px' }}>
+                <strong>Unresolved items:</strong> {proposedDraft.unresolved.join(', ')}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="field">
-          <label htmlFor="draft-json">Model-extracted protocol JSON draft</label>
+          <label htmlFor="draft-json">Model JSON Output (Verified against ProtocolDraftSchema)</label>
           <textarea
             id="draft-json"
             value={draftJsonInput}
             onChange={(e) => setDraftJsonInput(e.target.value)}
-            placeholder='Paste JSON draft (with title, steps, sourceQuote fields)...'
-            rows={6}
+            placeholder='JSON output will appear here after extraction...'
+            rows={5}
             style={{ fontFamily: 'monospace', fontSize: '11px' }}
           />
         </div>
