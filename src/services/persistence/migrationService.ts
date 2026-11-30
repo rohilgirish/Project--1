@@ -1,8 +1,9 @@
 import { LabTraceDatabase } from './database';
-import { WorkspaceState } from '../../domain/models/types';
-import { createSeedWorkspace } from '../../domain/models/seed';
+import { WorkspaceState, ExperimentRun } from '../../domain/models/types';
+import { createSeedWorkspace, generateCatalogueProtocols } from '../../domain/models/seed';
 import { dataUrlToBlob, computeContentHash } from './blobUtils';
 import { WorkspaceStateSchema } from '../../domain/schemas/entitySchemas';
+import { labCases, evaluateCase } from '../../features/labCatalog/cases';
 
 const LEGACY_STORAGE_KEY = 'labtrace.workspace.v1';
 const CORRUPT_BACKUP_KEY = 'labtrace.workspace.v1.corrupt_backup';
@@ -19,7 +20,260 @@ export class MigrationService {
    */
   public async ensureMigrated(): Promise<void> {
     const settings = await this.db.settings.get('app_settings');
-    if (settings && settings.schemaVersion >= 1) {
+    const now = new Date().toISOString();
+
+    if (settings && settings.schemaVersion >= 2) {
+      return;
+    }
+
+    if (settings && settings.schemaVersion === 1) {
+      // V1 -> V2 Migration: Pre-compute hashes outside transaction to avoid PrematureCommitError
+      const catalogueProtocols = generateCatalogueProtocols();
+      const protoHashMap = new Map<string, string>();
+      for (const p of catalogueProtocols) {
+        const hash = await computeContentHash(
+          JSON.stringify({
+            steps: p.steps,
+            nominal: p.nominal,
+            tolerance: p.tolerancePercent,
+            trials: p.requiredTrials,
+          })
+        );
+        protoHashMap.set(p.id, hash);
+      }
+
+      // Pre-process any existing LocalStorage catalogue drafts outside the transaction
+      interface PreparedDraft {
+        caseId: string;
+        labCase: (typeof labCases)[number];
+        draft: { trials: string[][]; notes?: string };
+        evalResults: ReturnType<typeof evaluateCase>[];
+        snapshot: ExperimentRun;
+        contentHash: string;
+      }
+      const preparedDrafts: PreparedDraft[] = [];
+      interface UnresolvedDraft {
+        key: string;
+        caseId: string;
+        error: string;
+        recoveryKey: string;
+      }
+      const unresolvedDrafts: UnresolvedDraft[] = [];
+
+      if (typeof localStorage !== 'undefined') {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('labtrace.training.v1.')) {
+            const caseId = key.replace('labtrace.training.v1.', '');
+            const rawDraft = localStorage.getItem(key);
+            if (rawDraft) {
+              try {
+                let draft: any;
+                try {
+                  draft = JSON.parse(rawDraft);
+                } catch (jsonErr: any) {
+                  throw new Error(`Corrupted JSON: ${jsonErr?.message || jsonErr}`);
+                }
+
+                const labCase = labCases.find((c) => c.id === caseId);
+                if (!labCase) {
+                  throw new Error(`Unrecognized case template ID "${caseId}".`);
+                }
+                if (!draft || typeof draft !== 'object' || !Array.isArray(draft.trials) || draft.trials.length !== 3) {
+                  throw new Error(`Invalid trial structure: expected 3 trials, found ${Array.isArray(draft?.trials) ? draft.trials.length : typeof draft?.trials}.`);
+                }
+                if (
+                  !draft.trials.every(
+                    (row: unknown) =>
+                      Array.isArray(row) &&
+                      row.length === labCase.fields.length &&
+                      row.every((val) => typeof val === 'string')
+                  )
+                ) {
+                  throw new Error(`Field schema mismatch: expected ${labCase.fields.length} string fields per trial.`);
+                }
+
+                const runId = `LT-DRAFT-${caseId}`;
+                const protoId = `P-${caseId}`;
+                const protoRecord = catalogueProtocols.find((p) => p.id === protoId);
+                const evalResults = draft.trials.map((t: string[]) => evaluateCase(labCase, t));
+
+                const fullSnapshot: ExperimentRun = {
+                  id: runId,
+                  title: labCase.title,
+                  discipline: labCase.discipline,
+                  protocolId: protoId,
+                  protocolVersion: '1.0',
+                  protocolSnapshot: protoRecord,
+                  status: 'Draft',
+                  resistor: '',
+                  settings: '',
+                  notes: draft.notes || labCase.note,
+                  measurements: [],
+                  evidence: [],
+                  findings: [],
+                  reviews: [],
+                  checks: [],
+                  templateId: caseId,
+                  formula: labCase.formula,
+                  target: labCase.target,
+                  tolerance: labCase.tolerance,
+                  toleranceKind: labCase.toleranceKind,
+                  unit: labCase.unit,
+                  fields: labCase.fields,
+                  trials: draft.trials,
+                  trialResults: evalResults,
+                  assumptions: [labCase.note],
+                  created: now,
+                  updated: now,
+                };
+
+                const contentHash = await computeContentHash(JSON.stringify(fullSnapshot));
+                preparedDrafts.push({
+                  caseId,
+                  labCase,
+                  draft,
+                  evalResults,
+                  snapshot: fullSnapshot,
+                  contentHash,
+                });
+              } catch (draftErr: any) {
+                const recoveryKey = `labtrace.recovery.${caseId}`;
+                localStorage.setItem(recoveryKey, rawDraft);
+                unresolvedDrafts.push({
+                  key,
+                  caseId,
+                  error: draftErr?.message || String(draftErr),
+                  recoveryKey,
+                });
+                console.warn(`Unresolved draft ${key} preserved under ${recoveryKey}:`, draftErr);
+              }
+            }
+          }
+        }
+      }
+
+      // Do not mark migration complete if invalid drafts remain unresolved
+      if (unresolvedDrafts.length > 0) {
+        const issues = unresolvedDrafts.map((u) => `${u.caseId} (${u.error})`).join('; ');
+        throw new Error(
+          `Migration halted: ${unresolvedDrafts.length} catalogue draft(s) could not be verified and require manual review. Raw records preserved under labtrace.recovery.* for recovery. Issues: ${issues}`
+        );
+      }
+
+      // Execute database writes in an atomic transaction
+      await this.db.transaction(
+        'rw',
+        [
+          this.db.protocols,
+          this.db.protocolVersions,
+          this.db.runs,
+          this.db.runRevisions,
+          this.db.measurements,
+          this.db.evidence,
+          this.db.findings,
+          this.db.reviewEvents,
+          this.db.inferenceEvents,
+          this.db.reports,
+          this.db.settings,
+        ],
+        async () => {
+          // Seed missing catalogue protocols by checking exact IDs
+          for (const p of catalogueProtocols) {
+            const existing = await this.db.protocols.get(p.id);
+            if (!existing) {
+              const versionId = `PV-${p.id}-v${p.version || '1.0'}`;
+              const sourceHash = protoHashMap.get(p.id) || '';
+              await this.db.protocols.put({
+                id: p.id,
+                title: p.title,
+                discipline: p.discipline,
+                activeVersionId: versionId,
+                createdAt: now,
+                updatedAt: now,
+                templateId: p.templateId,
+                formula: p.formula,
+                target: p.target,
+                tolerance: p.tolerance,
+                toleranceKind: p.toleranceKind,
+                unit: p.unit,
+                fields: p.fields,
+                assumptions: p.assumptions,
+              });
+              await this.db.protocolVersions.put({
+                id: versionId,
+                protocolId: p.id,
+                version: p.version || '1.0',
+                description: p.description,
+                steps: p.steps,
+                requiredTrials: p.requiredTrials,
+                nominal: p.nominal ?? 0,
+                tolerancePercent: p.tolerancePercent ?? 0,
+                sourceHash,
+                approvedAt: now,
+                createdAt: now,
+                templateId: p.templateId,
+                formula: p.formula,
+                target: p.target,
+                tolerance: p.tolerance,
+                toleranceKind: p.toleranceKind,
+                unit: p.unit,
+                fields: p.fields,
+                assumptions: p.assumptions,
+              });
+            }
+          }
+
+          // Migrate prepared drafts into Dexie
+          for (const item of preparedDrafts) {
+            const existingRun = await this.db.runs.filter((r) => r.templateId === item.caseId).first();
+            if (!existingRun) {
+              const runId = `LT-DRAFT-${item.caseId}`;
+              const protoId = `P-${item.caseId}`;
+              const protoVersionId = `PV-${protoId}-v1.0`;
+              await this.db.runs.put({
+                id: runId,
+                title: item.labCase.title,
+                discipline: item.labCase.discipline,
+                protocolId: protoId,
+                protocolVersionId: protoVersionId,
+                revisionNumber: 1,
+                createdAt: now,
+                updatedAt: now,
+                status: 'Draft',
+                resistor: '',
+                settings: '',
+                notes: item.draft.notes || item.labCase.note,
+                templateId: item.caseId,
+                formula: item.labCase.formula,
+                target: item.labCase.target,
+                tolerance: item.labCase.tolerance,
+                toleranceKind: item.labCase.toleranceKind,
+                unit: item.labCase.unit,
+                fields: item.labCase.fields,
+                trials: item.draft.trials,
+                trialResults: item.evalResults,
+                assumptions: [item.labCase.note],
+              });
+              await this.db.runRevisions.put({
+                id: `REV-${runId}-1`,
+                runId,
+                revisionNumber: 1,
+                contentHash: item.contentHash,
+                createdAt: now,
+                snapshot: item.snapshot,
+              });
+            }
+          }
+
+          // Mark migration complete only after all transactional writes succeed
+          await this.db.settings.put({
+            ...settings,
+            schemaVersion: 2,
+            updatedAt: now,
+          });
+        }
+      );
       return;
     }
 
@@ -54,6 +308,68 @@ export class MigrationService {
     // Only seed if no legacy data was present
     if (!sourceWorkspace) {
       sourceWorkspace = createSeedWorkspace();
+    } else {
+      // If legacy workspace is being migrated from V1, ensure all 100 multidisciplinary protocols exist
+      const existingIds = new Set(sourceWorkspace.protocols.map((p) => p.id));
+      const catalogueProtocols = generateCatalogueProtocols();
+      for (const p of catalogueProtocols) {
+        if (!existingIds.has(p.id)) {
+          sourceWorkspace.protocols.push(p);
+        }
+      }
+    }
+
+    // Also migrate any existing LocalStorage catalogue drafts into initial workspace
+    if (typeof localStorage !== 'undefined') {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('labtrace.training.v1.')) {
+            const caseId = key.replace('labtrace.training.v1.', '');
+            const rawDraft = localStorage.getItem(key);
+            if (rawDraft && sourceWorkspace) {
+              const draft = JSON.parse(rawDraft);
+              if (draft && Array.isArray(draft.trials) && !sourceWorkspace.runs.some((r) => r.templateId === caseId)) {
+                const labCase = labCases.find((c) => c.id === caseId);
+                if (labCase) {
+                  const runId = `LT-DRAFT-${caseId}`;
+                  const protoId = `P-${caseId}`;
+                  const evalResults = draft.trials.map((t: string[]) => evaluateCase(labCase, t));
+                  sourceWorkspace.runs.push({
+                    id: runId,
+                    title: labCase.title,
+                    discipline: labCase.discipline,
+                    protocolId: protoId,
+                    protocolVersion: '1.0',
+                    created: now,
+                    updated: now,
+                    date: now,
+                    status: 'Draft',
+                    measurements: [],
+                    evidence: [],
+                    findings: [],
+                    reviews: [],
+                    notes: draft.notes || labCase.note,
+                    checks: [],
+                    templateId: caseId,
+                    formula: labCase.formula,
+                    target: labCase.target,
+                    tolerance: labCase.tolerance,
+                    toleranceKind: labCase.toleranceKind,
+                    unit: labCase.unit,
+                    fields: labCase.fields,
+                    trials: draft.trials,
+                    trialResults: evalResults,
+                    assumptions: labCase.note,
+                  } as any);
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-blocking draft migration
+      }
     }
 
     await this.importWorkspaceToDb(sourceWorkspace, true);
@@ -92,6 +408,14 @@ export class MigrationService {
           activeVersionId: versionId,
           createdAt: now,
           updatedAt: now,
+          templateId: p.templateId,
+          formula: p.formula,
+          target: p.target,
+          tolerance: p.tolerance,
+          toleranceKind: p.toleranceKind,
+          unit: p.unit,
+          fields: p.fields,
+          assumptions: p.assumptions,
         },
         version: {
           id: versionId,
@@ -105,6 +429,14 @@ export class MigrationService {
           sourceHash,
           approvedAt: now,
           createdAt: now,
+          templateId: p.templateId,
+          formula: p.formula,
+          target: p.target,
+          tolerance: p.tolerance,
+          toleranceKind: p.toleranceKind,
+          unit: p.unit,
+          fields: p.fields,
+          assumptions: p.assumptions,
         },
       });
     }
@@ -137,6 +469,18 @@ export class MigrationService {
         findings: r.findings,
         reviews: r.reviews,
         checks: r.checks,
+        templateId: r.templateId,
+        discipline: r.discipline,
+        formula: r.formula,
+        unit: r.unit,
+        target: r.target,
+        tolerance: r.tolerance,
+        toleranceKind: r.toleranceKind,
+        fields: r.fields,
+        trials: r.trials,
+        trialResults: r.trialResults,
+        assumptions: r.assumptions,
+        aiAnalysis: r.aiAnalysis,
       };
       const contentHash = await computeContentHash(JSON.stringify(snapshot));
 
@@ -182,6 +526,8 @@ export class MigrationService {
             blob,
             textContent: ev.text,
             createdAt: ev.created || now,
+            templateId: ev.templateId,
+            observationIndex: ev.observationIndex,
           });
         }
       }
@@ -196,7 +542,7 @@ export class MigrationService {
             runId: r.id,
             requirementId: f.id,
             stepId: f.step,
-            severity: f.id === 'resistor' ? 'error' : 'warn',
+            severity: f.severity || (f.id === 'resistor' ? 'error' : 'warn'),
             title: f.title,
             detail: f.detail,
             status: f.status,
@@ -204,6 +550,9 @@ export class MigrationService {
             source: f.source,
             evidenceIds: f.evidenceIds || [],
             createdAt: now,
+            templateId: f.templateId,
+            trialIndex: f.trialIndex,
+            fieldIndex: f.fieldIndex,
           });
         }
       }
@@ -237,6 +586,18 @@ export class MigrationService {
           revisionNumber: revNumber,
           createdAt: r.created || now,
           updatedAt: r.updated || now,
+          templateId: r.templateId,
+          discipline: r.discipline,
+          formula: r.formula,
+          unit: r.unit,
+          target: r.target,
+          tolerance: r.tolerance,
+          toleranceKind: r.toleranceKind,
+          fields: r.fields,
+          trials: r.trials,
+          trialResults: r.trialResults,
+          assumptions: r.assumptions,
+          aiAnalysis: r.aiAnalysis,
         },
         revision: {
           id: revId,
@@ -317,7 +678,7 @@ export class MigrationService {
 
         await this.db.settings.put({
           id: 'app_settings',
-          schemaVersion: 1,
+          schemaVersion: 2,
           cloudPrivacyConsent: Boolean(workspace.cloudPrivacyConsent),
           legacyMigratedAt: isInitialMigration ? now : undefined,
           updatedAt: now,

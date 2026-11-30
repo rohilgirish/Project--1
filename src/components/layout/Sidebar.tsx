@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, Link } from 'react-router-dom';
 import {
   LayoutDashboard,
   FileCode2,
@@ -31,13 +31,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   return (
     <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
-      <div className="brand">
+      <Link to="/" className="brand" style={{ textDecoration: 'none', color: 'inherit' }}>
         <FlaskIcon />
         <div>
           <div className="brand-text">labtrace.</div>
           <small>EXPERIMENTAL INTEGRITY</small>
         </div>
-      </div>
+      </Link>
 
       <div className="nav-label">Research workspace</div>
 

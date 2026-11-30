@@ -207,7 +207,8 @@ describe('Phase 3 Hardening & Issue #3 Remediation Suite', () => {
 
     // Check version records in IndexedDB
     const allVersions = await testDb.protocolVersions.toArray();
-    expect(allVersions.length).toBe(2);
+    const p001Versions = allVersions.filter((v) => v.protocolId === 'P-001');
+    expect(p001Versions.length).toBe(2);
     expect(allVersions.some((v) => v.version === '1.0' && v.nominal === 220)).toBe(true);
     expect(allVersions.some((v) => v.version === '1.1' && v.nominal === 330)).toBe(true);
 

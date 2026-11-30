@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, FileText, Sparkles, AlertTriangle } from 'lucide-react';
+import { Plus, FileText, Search, X, AlertTriangle, Sparkles } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { Tag } from '../components/feedback/Tag';
 import { Dialog } from '../components/feedback/Dialog';
@@ -19,14 +19,37 @@ export const ProtocolsPage: React.FC = () => {
   const [isNewOpen, setIsNewOpen] = useState(false);
   const [isDraftOpen, setIsDraftOpen] = useState(false);
 
+  // Search & Filter state
+  const [protoSearch, setProtoSearch] = useState('');
+  const [protoDiscipline, setProtoDiscipline] = useState('');
+
   // Protocol creation form state
   const [title, setTitle] = useState('');
-  const [discipline, setDiscipline] = useState<Discipline>('Physics');
+  const [discipline, setDiscipline] = useState<Discipline>('Physics & Optical Sciences');
   const [description, setDescription] = useState('');
   const [nominal, setNominal] = useState('220');
   const [tolerancePercent, setTolerancePercent] = useState('5');
   const [requiredTrials, setRequiredTrials] = useState('3');
   const [parsedSteps, setParsedSteps] = useState<ProtocolStep[] | null>(null);
+
+  // Available unique disciplines across all protocols
+  const allDisciplines = useMemo(
+    () => [...new Set(state.protocols.map((p) => p.discipline))],
+    [state.protocols]
+  );
+
+  const filteredProtocols = useMemo(() => {
+    const q = protoSearch.trim().toLowerCase();
+    return state.protocols.filter((p) => {
+      const matchDisc = !protoDiscipline || p.discipline === protoDiscipline;
+      const matchSearch =
+        !q ||
+        p.title.toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q) ||
+        p.discipline.toLowerCase().includes(q);
+      return matchDisc && matchSearch;
+    });
+  }, [state.protocols, protoSearch, protoDiscipline]);
 
   // Draft extraction state
   const [sourceDoc, setSourceDoc] = useState('');
@@ -217,8 +240,46 @@ Step 4: Attach bench instrument photographs as experimental evidence.`;
       </div>
 
       <div className="section">
-        <div className="section-head">
-          <h2>Protocol library</h2>
+        <div className="section-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h2>Protocol library ({filteredProtocols.length})</h2>
+            <p className="small muted">Reference methods across all 9 disciplines.</p>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'var(--paper)', border: '1px solid var(--line)', borderRadius: 'var(--radius)', padding: '2px 8px' }}>
+              <Search size={14} style={{ color: 'var(--muted)' }} />
+              <input
+                type="text"
+                placeholder="Search protocols..."
+                value={protoSearch}
+                onChange={(e) => setProtoSearch(e.target.value)}
+                style={{ border: 'none', background: 'transparent', fontSize: '13px', width: '180px', padding: '4px' }}
+              />
+              {protoSearch && (
+                <button
+                  onClick={() => setProtoSearch('')}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: '2px' }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <select
+              aria-label="Filter protocols by discipline"
+              value={protoDiscipline}
+              onChange={(e) => setProtoDiscipline(e.target.value)}
+              style={{ fontSize: '13px', padding: '6px 10px', borderRadius: 'var(--radius)' }}
+            >
+              <option value="">All Disciplines ({state.protocols.length})</option>
+              {allDisciplines.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="table-wrap">
@@ -233,30 +294,38 @@ Step 4: Attach bench instrument photographs as experimental evidence.`;
               </tr>
             </thead>
             <tbody>
-              {state.protocols.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    <div className="table-name">{p.title}</div>
-                    <div className="mono small muted">{p.id}</div>
-                  </td>
-                  <td>
-                    <Tag variant="blue">{p.discipline}</Tag>
-                  </td>
-                  <td>
-                    <Tag variant="default">v{p.version}</Tag>
-                  </td>
-                  <td className="mono">{p.requiredTrials}</td>
-                  <td>
-                    <button
-                      className="btn ghost"
-                      style={{ fontSize: '11px', padding: '3px 8px' }}
-                      onClick={() => navigate(`/protocols/${p.id}`)}
-                    >
-                      View / edit
-                    </button>
+              {filteredProtocols.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', padding: '24px' }} className="muted">
+                    No protocols found matching search or filter criteria.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredProtocols.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <div className="table-name">{p.title}</div>
+                      <div className="mono small muted">{p.id}</div>
+                    </td>
+                    <td>
+                      <Tag variant="blue">{p.discipline}</Tag>
+                    </td>
+                    <td>
+                      <Tag variant="default">v{p.version}</Tag>
+                    </td>
+                    <td className="mono">{p.requiredTrials}</td>
+                    <td>
+                      <button
+                        className="btn ghost"
+                        style={{ fontSize: '11px', padding: '3px 8px' }}
+                        onClick={() => navigate(`/protocols/${p.id}`)}
+                      >
+                        View / edit
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -300,10 +369,19 @@ Step 4: Attach bench instrument photographs as experimental evidence.`;
               value={discipline}
               onChange={(e) => setDiscipline(e.target.value as Discipline)}
             >
-              <option value="Physics">Physics</option>
-              <option value="Electronics">Electronics</option>
-              <option value="Chemistry">Chemistry</option>
-              <option value="Materials Science">Materials Science</option>
+              <option value="Physics & Optical Sciences">Physics & Optical Sciences</option>
+              <option value="Electronics & Electrical Engineering">Electronics & Electrical Engineering</option>
+              <option value="Chemistry & Analytical Sciences">Chemistry & Analytical Sciences</option>
+              <option value="Materials Science & Characterization">Materials Science & Characterization</option>
+              <option value="Mechanical & Thermal Engineering">Mechanical & Thermal Engineering</option>
+              <option value="Signal Processing & Control Systems">Signal Processing & Control Systems</option>
+              <option value="Environmental Engineering">Environmental Engineering</option>
+              <option value="Biomedical Engineering & Instrumentation">Biomedical Engineering & Instrumentation</option>
+              <option value="Metrology & Quality Assurance">Metrology & Quality Assurance</option>
+              <option value="Physics">Physics (Legacy)</option>
+              <option value="Electronics">Electronics (Legacy)</option>
+              <option value="Chemistry">Chemistry (Legacy)</option>
+              <option value="Materials Science">Materials Science (Legacy)</option>
             </select>
           </div>
 

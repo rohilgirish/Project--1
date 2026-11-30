@@ -15,7 +15,12 @@ export const ProtocolEditorPage: React.FC = () => {
   const [title, setTitle] = useState(protocol?.title || '');
   const [discipline, setDiscipline] = useState<Discipline>(protocol?.discipline || 'Physics');
   const [description, setDescription] = useState(protocol?.description || '');
-  const [nominal, setNominal] = useState(String(protocol?.nominal || 220));
+  const [nominal, setNominal] = useState(String(protocol?.nominal ?? 220));
+  const [formula, setFormula] = useState(protocol?.formula || '');
+  const [target, setTarget] = useState(protocol?.target !== undefined ? String(protocol.target) : '');
+  const [tolerance, setTolerance] = useState(protocol?.tolerance !== undefined ? String(protocol.tolerance) : '');
+  const [unit, setUnit] = useState(protocol?.unit || '');
+  const [fields, setFields] = useState(protocol?.fields ? protocol.fields.join(', ') : '');
   const [requiredTrials, setRequiredTrials] = useState(String(protocol?.requiredTrials || 3));
   const [steps, setSteps] = useState<ProtocolStep[]>(protocol?.steps || []);
 
@@ -39,7 +44,12 @@ export const ProtocolEditorPage: React.FC = () => {
       title: title.trim(),
       discipline,
       description: description.trim(),
-      nominal: Number(nominal) || 220,
+      nominal: nominal.trim() ? Number(nominal) : undefined,
+      formula: formula.trim() || undefined,
+      target: target.trim() ? Number(target) : undefined,
+      tolerance: tolerance.trim() ? Number(tolerance) : undefined,
+      unit: unit.trim() || undefined,
+      fields: fields.trim() ? fields.split(',').map((f) => f.trim()).filter(Boolean) : undefined,
       requiredTrials: Number(requiredTrials) || 3,
       steps,
     });
@@ -116,15 +126,24 @@ export const ProtocolEditorPage: React.FC = () => {
               value={discipline}
               onChange={(e) => setDiscipline(e.target.value as Discipline)}
             >
-              <option value="Physics">Physics</option>
-              <option value="Electronics">Electronics</option>
-              <option value="Chemistry">Chemistry</option>
-              <option value="Materials Science">Materials Science</option>
+              <option value="Physics & Optical Sciences">Physics & Optical Sciences</option>
+              <option value="Electronics & Electrical Engineering">Electronics & Electrical Engineering</option>
+              <option value="Chemistry & Analytical Sciences">Chemistry & Analytical Sciences</option>
+              <option value="Materials Science & Characterization">Materials Science & Characterization</option>
+              <option value="Mechanical & Thermal Engineering">Mechanical & Thermal Engineering</option>
+              <option value="Signal Processing & Control Systems">Signal Processing & Control Systems</option>
+              <option value="Environmental Engineering">Environmental Engineering</option>
+              <option value="Biomedical Engineering & Instrumentation">Biomedical Engineering & Instrumentation</option>
+              <option value="Metrology & Quality Assurance">Metrology & Quality Assurance</option>
+              <option value="Physics">Physics (Legacy)</option>
+              <option value="Electronics">Electronics (Legacy)</option>
+              <option value="Chemistry">Chemistry (Legacy)</option>
+              <option value="Materials Science">Materials Science (Legacy)</option>
             </select>
           </div>
 
           <div className="field">
-            <label htmlFor="edit-trials">Required paired readings</label>
+            <label htmlFor="edit-trials">Required observations / trials</label>
             <input
               id="edit-trials"
               type="number"
@@ -134,15 +153,76 @@ export const ProtocolEditorPage: React.FC = () => {
           </div>
         </div>
 
+        <div className="grid2">
+          <div className="field">
+            <label htmlFor="edit-formula">Governing Equation / Formula</label>
+            <input
+              id="edit-formula"
+              type="text"
+              value={formula}
+              onChange={(e) => setFormula(e.target.value)}
+              placeholder="e.g. g = 4π²L / T² or R = V / I"
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="edit-unit">Calculated Result Unit</label>
+            <input
+              id="edit-unit"
+              type="text"
+              value={unit}
+              onChange={(e) => setUnit(e.target.value)}
+              placeholder="e.g. m/s², Ω, Pa, mg/L"
+            />
+          </div>
+        </div>
+
+        <div className="grid2">
+          <div className="field">
+            <label htmlFor="edit-target">Target Reference Value</label>
+            <input
+              id="edit-target"
+              type="number"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              placeholder="e.g. 9.81 or 220"
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="edit-tolerance">Tolerance (±)</label>
+            <input
+              id="edit-tolerance"
+              type="number"
+              value={tolerance}
+              onChange={(e) => setTolerance(e.target.value)}
+              placeholder="e.g. 5"
+            />
+          </div>
+        </div>
+
         <div className="field">
-          <label htmlFor="edit-nominal">Nominal resistance (Ω)</label>
+          <label htmlFor="edit-fields">Observation Parameter Fields (comma separated)</label>
           <input
-            id="edit-nominal"
-            type="number"
-            value={nominal}
-            onChange={(e) => setNominal(e.target.value)}
+            id="edit-fields"
+            type="text"
+            value={fields}
+            onChange={(e) => setFields(e.target.value)}
+            placeholder="e.g. Length (m), Period (s) or Voltage (V), Current (mA)"
           />
         </div>
+
+        {protocol.nominal !== undefined && (
+          <div className="field">
+            <label htmlFor="edit-nominal">Legacy Nominal resistance (Ω)</label>
+            <input
+              id="edit-nominal"
+              type="number"
+              value={nominal}
+              onChange={(e) => setNominal(e.target.value)}
+            />
+          </div>
+        )}
 
         <div className="field">
           <label htmlFor="edit-desc">Description</label>

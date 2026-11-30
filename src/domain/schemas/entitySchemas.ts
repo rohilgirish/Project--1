@@ -3,19 +3,30 @@ import { z } from 'zod';
 export const ProtocolStepSchema = z.object({
   id: z.string().min(1),
   text: z.string().min(1),
-  kind: z.enum(['resistor', 'settings', 'trials', 'evidence', 'general']),
+  kind: z.string().min(1),
+  required: z.boolean().optional(),
+  quantityName: z.string().optional(),
+  unit: z.string().optional(),
 });
 
 export const ProtocolSchema = z.object({
   id: z.string().min(1),
+  templateId: z.string().optional(),
   title: z.string().min(1),
-  discipline: z.enum(['Physics', 'Electronics', 'Chemistry', 'Materials Science']),
+  discipline: z.string().min(1),
   version: z.string().min(1),
   description: z.string(),
   steps: z.array(ProtocolStepSchema),
   requiredTrials: z.number().int().positive(),
-  nominal: z.number().nonnegative(),
+  nominal: z.number().nonnegative().optional(),
   tolerancePercent: z.number().nonnegative().optional(),
+  formula: z.string().optional(),
+  target: z.number().optional(),
+  tolerance: z.number().optional(),
+  toleranceKind: z.enum(['absolute', 'percent']).optional(),
+  unit: z.string().optional(),
+  fields: z.array(z.string()).optional(),
+  assumptions: z.string().optional(),
 });
 
 export const MeasurementPairSchema = z.object({
@@ -32,6 +43,10 @@ export const EvidenceItemSchema = z.object({
   dataUrl: z.string().optional(),
   step: z.string().min(1),
   created: z.string(),
+  extracted: z.any().optional(),
+  runId: z.string().optional(),
+  templateId: z.string().optional(),
+  observationIndex: z.number().optional(),
 });
 
 export const FindingSchema = z.object({
@@ -43,6 +58,10 @@ export const FindingSchema = z.object({
   reviewNote: z.string().optional(),
   source: z.enum(['Rule-based check', 'AI semantic check']),
   evidenceIds: z.array(z.string()),
+  runId: z.string().optional(),
+  severity: z.enum(['error', 'warn', 'info']).optional(),
+  fieldIndex: z.number().optional(),
+  trialIndex: z.number().optional(),
 });
 
 export const DeterministicCheckSchema = z.object({
@@ -71,14 +90,41 @@ export const ExperimentRunSchema = z.object({
   created: z.string(),
   updated: z.string(),
   status: z.enum(['Draft', 'Reviewed', 'Completed']),
-  resistor: z.string(),
-  settings: z.string(),
-  notes: z.string(),
-  measurements: z.array(MeasurementPairSchema),
-  evidence: z.array(EvidenceItemSchema),
-  findings: z.array(FindingSchema),
-  reviews: z.array(ReviewEventSchema),
-  checks: z.array(DeterministicCheckSchema),
+  resistor: z.string().default(''),
+  settings: z.string().default(''),
+  notes: z.string().default(''),
+  revisionNumber: z.number().optional(),
+  measurements: z.array(MeasurementPairSchema).default([]),
+  evidence: z.array(EvidenceItemSchema).default([]),
+  findings: z.array(FindingSchema).default([]),
+  reviews: z.array(ReviewEventSchema).default([]),
+  checks: z.array(DeterministicCheckSchema).default([]),
+  // Multidisciplinary fields:
+  templateId: z.string().optional(),
+  discipline: z.string().optional(),
+  formula: z.string().optional(),
+  unit: z.string().optional(),
+  target: z.number().optional(),
+  tolerance: z.number().optional(),
+  toleranceKind: z.enum(['absolute', 'percent']).optional(),
+  fields: z.array(z.string()).optional(),
+  trials: z.array(z.array(z.string())).optional(),
+  trialResults: z
+    .array(
+      z.object({
+        value: z.number().nullable(),
+        status: z.enum(['within', 'outside', 'incomplete', 'invalid']),
+      })
+    )
+    .optional(),
+  assumptions: z.string().optional(),
+  aiAnalysis: z
+    .object({
+      onDevice: z.string().optional(),
+      inCloud: z.string().optional(),
+      lastRun: z.string().optional(),
+    })
+    .optional(),
 });
 
 export const AuditLogSchema = z.object({

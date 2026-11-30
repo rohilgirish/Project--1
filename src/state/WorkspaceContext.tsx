@@ -8,8 +8,9 @@ import {
   AuditLog,
 } from '../domain/models/types';
 import { IndexedDbAdapter } from '../services/persistence/indexedDbAdapter';
-import { runDeterministicChecks } from '../domain/validation/deterministicRules';
+import { runDeterministicChecks, generateRunFindings } from '../domain/validation/deterministicRules';
 import { createSeedWorkspace } from '../domain/models/seed';
+import { labCases, initialTrials } from '../features/labCatalog/cases';
 import { initFirebaseSystem, readEnvironmentConfig, FirebaseSystemState } from '../services/firebase/firebaseClient';
 import {
   transitionReview,
@@ -31,14 +32,44 @@ interface WorkspaceContextType {
   showToast: (msg: string) => void;
   // Run Actions
   getRun: (id: string) => ExperimentRun | undefined;
+  getRunByTemplateId: (templateId: string) => ExperimentRun | undefined;
+  getRunsByTemplateId: (templateId: string) => ExperimentRun[];
   getProtocol: (id: string) => Protocol | undefined;
-  createRun: (title: string, protocolId: string) => ExperimentRun;
+  createRun: (title: string, protocolId: string, templateId?: string) => ExperimentRun;
+  createCaseRun: (
+    caseId: string,
+    draft: { trials: string[][]; notes: string },
+    image?: { mimeType: string; data: string; name: string } | null
+  ) => ExperimentRun;
+  updateCaseRun: (
+    runId: string,
+    caseId: string,
+    draft: { trials: string[][]; notes: string },
+    image?: { mimeType: string; data: string; name: string } | null
+  ) => ExperimentRun;
+  syncCaseDraft: (
+    caseId: string,
+    draft: { trials: string[][]; notes: string },
+    image?: { mimeType: string; data: string; name: string } | null,
+    targetRunId?: string
+  ) => ExperimentRun;
   updateRun: (updated: ExperimentRun) => void;
   addTrial: (runId: string) => void;
   removeTrial: (runId: string, trialId: string) => void;
   updateMeasurement: (runId: string, trialId: string, field: 'v' | 'i', value: string) => void;
   updateRunField: (runId: string, field: 'resistor' | 'settings' | 'notes', value: string) => void;
-  addEvidence: (runId: string, item: { name: string; type: string; text?: string; dataUrl?: string; step: string }) => void;
+  addEvidence: (
+    runId: string,
+    item: {
+      name: string;
+      type: string;
+      text?: string;
+      dataUrl?: string;
+      step: string;
+      templateId?: string;
+      observationIndex?: number;
+    }
+  ) => void;
   deleteEvidence: (runId: string, evidenceId: string) => void;
   runVerification: (runId: string) => void;
   toggleFindingReview: (runId: string, findingId: string, note?: string) => void;
@@ -154,18 +185,49 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [state.runs]
   );
 
+  const getRunByTemplateId = useCallback(
+    (templateId: string) =>
+      state.runs.find(
+        (r) =>
+          r.templateId === templateId ||
+          r.protocolId === `P-${templateId}`
+      ),
+    [state.runs]
+  );
+
+  const getRunsByTemplateId = useCallback(
+    (templateId: string) =>
+      state.runs.filter(
+        (r) =>
+          r.templateId === templateId ||
+          r.protocolId === `P-${templateId}`
+      ),
+    [state.runs]
+  );
+
   const getProtocol = useCallback(
     (id: string) => state.protocols.find((p) => p.id === id),
     [state.protocols]
   );
 
   const createRun = useCallback(
-    (title: string, protocolId: string): ExperimentRun => {
+    (title: string, protocolId: string, templateId?: string): ExperimentRun => {
       if (isHydrating) {
         throw new Error('Workspace is hydrating; cannot create run.');
       }
       const proto = getProtocol(protocolId);
-      const newId = `LT-${String(state.runs.length + 1).padStart(3, '0')}`;
+      const effectiveTemplateId = templateId || proto?.templateId;
+      const matchedCase = effectiveTemplateId
+        ? labCases.find((c) => c.id === effectiveTemplateId)
+        : undefined;
+      const existingNums = state.runs
+        .map((r) => {
+          const match = r.id.match(/\d+/);
+          return match ? parseInt(match[0], 10) : 0;
+        })
+        .filter((n) => n > 0);
+      const nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : state.runs.length + 1;
+      const newId = `LT-${String(nextNum).padStart(3, '0')}`;
       const now = new Date().toISOString();
 
       const newRun: ExperimentRun = {
@@ -173,13 +235,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         protocolId,
         protocolVersion: proto?.version || '1.0',
         protocolSnapshot: proto,
-        title: title.trim() || proto?.title || 'New Experiment',
+        title: title.trim() || matchedCase?.title || proto?.title || 'New Experiment',
         created: now,
         updated: now,
         status: 'Draft',
         resistor: proto ? String(proto.nominal) : '220',
         settings: '',
-        notes: '',
+        notes: matchedCase?.note || '',
         measurements: [
           { id: `m_${Date.now()}_1`, v: '', i: '' },
           { id: `m_${Date.now()}_2`, v: '', i: '' },
@@ -189,8 +251,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         findings: [],
         reviews: [],
         checks: [],
+        templateId: matchedCase?.id,
+        discipline: matchedCase?.discipline || proto?.discipline,
+        formula: matchedCase?.formula || proto?.formula,
+        unit: matchedCase?.unit || proto?.unit,
+        target: matchedCase?.target ?? proto?.target,
+        tolerance: matchedCase?.tolerance ?? proto?.tolerance,
+        toleranceKind: matchedCase?.toleranceKind || proto?.toleranceKind,
+        fields: matchedCase?.fields || proto?.fields,
+        trials: matchedCase ? initialTrials(matchedCase) : undefined,
       };
 
+      newRun.findings = generateRunFindings(newRun);
       newRun.checks = runDeterministicChecks(newRun, proto);
 
       const nextRuns = [newRun, ...state.runs];
@@ -203,6 +275,165 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return newRun;
     },
     [state, isHydrating, getProtocol, persist, showToast]
+  );
+
+  const createCaseRun = useCallback(
+    (
+      caseId: string,
+      draft: { trials: string[][]; notes: string },
+      image?: { mimeType: string; data: string; name: string } | null
+    ): ExperimentRun => {
+      const protoId = `P-${caseId}`;
+      const proto = getProtocol(protoId) || getProtocol('P-001');
+      const matchedCase = labCases.find((c) => c.id === caseId);
+
+      const existingNums = state.runs
+        .map((r) => {
+          const match = r.id.match(/\d+/);
+          return match ? parseInt(match[0], 10) : 0;
+        })
+        .filter((n) => n > 0);
+      const nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : state.runs.length + 1;
+      const newId = `LT-${String(nextNum).padStart(3, '0')}`;
+      const now = new Date().toISOString();
+
+      let runToCreate: ExperimentRun = {
+        id: newId,
+        protocolId: protoId,
+        protocolVersion: proto?.version || '1.0',
+        protocolSnapshot: proto,
+        title: matchedCase?.title || `Experiment ${caseId}`,
+        created: now,
+        updated: now,
+        status: 'Draft',
+        resistor: proto ? String(proto.nominal) : '220',
+        settings: '',
+        notes: draft.notes,
+        measurements: [],
+        evidence: [],
+        findings: [],
+        reviews: [],
+        checks: [],
+        templateId: caseId,
+        discipline: matchedCase?.discipline || proto?.discipline,
+        formula: matchedCase?.formula || proto?.formula,
+        unit: matchedCase?.unit || proto?.unit,
+        target: matchedCase?.target ?? proto?.target,
+        tolerance: matchedCase?.tolerance ?? proto?.tolerance,
+        toleranceKind: matchedCase?.toleranceKind || proto?.toleranceKind,
+        fields: matchedCase?.fields || proto?.fields,
+        trials: draft.trials,
+      };
+
+      if (image && image.data) {
+        const evId = `E-001`;
+        const newEv: EvidenceItem = {
+          id: evId,
+          name: image.name || `${caseId}-evidence.jpg`,
+          type: image.mimeType,
+          dataUrl: image.data,
+          step: 'S4',
+          created: now,
+          runId: newId,
+          templateId: caseId,
+        };
+        runToCreate.evidence = [newEv];
+      }
+
+      runToCreate.findings = generateRunFindings(runToCreate);
+      runToCreate.checks = runDeterministicChecks(runToCreate, proto);
+
+      const nextRuns = [runToCreate, ...state.runs];
+      persist({
+        ...state,
+        runs: nextRuns,
+      });
+
+      showToast(`Created new run ${newId} for ${caseId}`);
+      return runToCreate;
+    },
+    [state, getProtocol, persist, showToast]
+  );
+
+  const updateCaseRun = useCallback(
+    (
+      runId: string,
+      caseId: string,
+      draft: { trials: string[][]; notes: string },
+      image?: { mimeType: string; data: string; name: string } | null
+    ): ExperimentRun => {
+      const existingRun = state.runs.find((r) => r.id === runId);
+      if (!existingRun) {
+        throw new Error(`Cannot update run: Run ID "${runId}" does not exist in workspace.`);
+      }
+
+      if (existingRun.templateId && existingRun.templateId !== caseId) {
+        throw new Error(
+          `Template mismatch: Run "${runId}" is bound to template "${existingRun.templateId}", incompatible with "${caseId}".`
+        );
+      }
+
+      const protoId = existingRun.protocolId || `P-${caseId}`;
+      const proto = existingRun.protocolSnapshot || getProtocol(protoId) || getProtocol('P-001');
+      const now = new Date().toISOString();
+
+      let runToUpdate: ExperimentRun = {
+        ...existingRun,
+        trials: draft.trials,
+        notes: draft.notes,
+        updated: now,
+      };
+
+      if (image && image.data) {
+        const evExists = runToUpdate.evidence.some(
+          (e) => e.dataUrl === image.data || (image.name && e.name === image.name)
+        );
+        if (!evExists) {
+          const evId = `E-${String(runToUpdate.evidence.length + 1).padStart(3, '0')}`;
+          const newEv: EvidenceItem = {
+            id: evId,
+            name: image.name || `${caseId}-evidence.jpg`,
+            type: image.mimeType,
+            dataUrl: image.data,
+            step: 'S4',
+            created: now,
+            runId: runToUpdate.id,
+            templateId: caseId,
+          };
+          runToUpdate = {
+            ...runToUpdate,
+            evidence: [...runToUpdate.evidence, newEv],
+          };
+        }
+      }
+
+      runToUpdate.findings = generateRunFindings(runToUpdate);
+      runToUpdate.checks = runDeterministicChecks(runToUpdate, proto);
+
+      const nextRuns = state.runs.map((r) => (r.id === runId ? runToUpdate : r));
+      persist({
+        ...state,
+        runs: nextRuns,
+      });
+
+      return runToUpdate;
+    },
+    [state, getProtocol, persist]
+  );
+
+  const syncCaseDraft = useCallback(
+    (
+      caseId: string,
+      draft: { trials: string[][]; notes: string },
+      image?: { mimeType: string; data: string; name: string } | null,
+      targetRunId?: string
+    ): ExperimentRun => {
+      if (targetRunId) {
+        return updateCaseRun(targetRunId, caseId, draft, image);
+      }
+      return createCaseRun(caseId, draft, image);
+    },
+    [updateCaseRun, createCaseRun]
   );
 
   const updateRun = useCallback(
@@ -292,7 +523,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const addEvidence = useCallback(
     (
       runId: string,
-      item: { name: string; type: string; text?: string; dataUrl?: string; step: string }
+      item: {
+        name: string;
+        type: string;
+        text?: string;
+        dataUrl?: string;
+        step: string;
+        templateId?: string;
+        observationIndex?: number;
+      }
     ) => {
       const run = getRun(runId);
       if (!run) return;
@@ -305,6 +544,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         dataUrl: item.dataUrl,
         step: item.step,
         created: new Date().toISOString(),
+        runId,
+        templateId: item.templateId || run.templateId,
+        observationIndex: item.observationIndex,
       };
 
       const updatedRun: ExperimentRun = {
@@ -579,8 +821,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       toastMessage,
       showToast,
       getRun,
+      getRunByTemplateId,
+      getRunsByTemplateId,
       getProtocol,
       createRun,
+      createCaseRun,
+      updateCaseRun,
+      syncCaseDraft,
       updateRun,
       addTrial,
       removeTrial,
@@ -608,8 +855,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       toastMessage,
       showToast,
       getRun,
+      getRunByTemplateId,
+      getRunsByTemplateId,
       getProtocol,
       createRun,
+      createCaseRun,
+      updateCaseRun,
+      syncCaseDraft,
       updateRun,
       addTrial,
       removeTrial,

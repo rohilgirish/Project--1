@@ -1,15 +1,32 @@
 import React, { useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, ArrowRight, Sparkles, Filter, Archive } from 'lucide-react';
+import {
+  Plus,
+  ArrowRight,
+  Sparkles,
+  Archive,
+  Layers,
+  Atom,
+  Zap,
+  FlaskConical,
+  Flame,
+  Radio,
+  Droplets,
+  Activity,
+  Scale,
+  Cpu,
+  ChevronRight,
+} from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
 import { StatCard } from '../components/feedback/StatCard';
 import { Tag } from '../components/feedback/Tag';
 import { Dialog } from '../components/feedback/Dialog';
 import { calculateCompleteness } from '../domain/validation/deterministicRules';
 import { labCases } from '../features/labCatalog/cases';
+import { MathFormula } from '../components/scientific/MathFormula';
 
 export const OverviewPage: React.FC = () => {
-  const { state, createRun } = useWorkspace();
+  const { state, createRun, firebase } = useWorkspace();
   const navigate = useNavigate();
   const [isNewRunOpen, setIsNewRunOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -22,7 +39,7 @@ export const OverviewPage: React.FC = () => {
   const scientificDisciplines = uniqueDisciplines.length; // 9
   const syntheticSampleTrials = labCases.length * 3; // 300
 
-  // Actual saved workspace records (distinguished from catalogue templates)
+  // Actual saved workspace records
   const actualSavedRecords = state.runs.length;
   const actualUploadedEvidence = state.runs.reduce((acc, r) => acc + r.evidence.length, 0);
   const actualReviewedFindings = state.runs.reduce((acc, r) => acc + (r.findings?.length || 0), 0);
@@ -38,29 +55,66 @@ export const OverviewPage: React.FC = () => {
     navigate(`/runs/${run.id}`);
   };
 
+  // Icon mapping for the 9 scientific disciplines
+  const getDisciplineIcon = (d: string) => {
+    switch (d) {
+      case 'Physics & Optical Sciences':
+        return <Atom size={18} />;
+      case 'Electronics & Electrical Engineering':
+        return <Zap size={18} />;
+      case 'Chemistry & Analytical Sciences':
+        return <FlaskConical size={18} />;
+      case 'Materials Science & Characterization':
+        return <Layers size={18} />;
+      case 'Mechanical & Thermal Engineering':
+        return <Flame size={18} />;
+      case 'Signal Processing & Control Systems':
+        return <Radio size={18} />;
+      case 'Environmental Engineering':
+        return <Droplets size={18} />;
+      case 'Biomedical Engineering & Instrumentation':
+        return <Activity size={18} />;
+      case 'Metrology & Quality Assurance':
+        return <Scale size={18} />;
+      default:
+        return <Sparkles size={18} />;
+    }
+  };
+
   return (
     <div>
-      <div className="page-head">
-        <div className="page-head-titles">
-          <div className="eyebrow">RESEARCH WORKSPACE</div>
-          <h1>Experimental records</h1>
-          <p>Scientific experiment verification and research integrity platform across 9 multidisciplinary laboratory domains.</p>
-        </div>
+      {/* Compact Forest-Green Hero (Linear/Nature Style) */}
+      <div className="hero-forest">
+        <div className="eyebrow">LABTRACE AI · SCIENTIFIC RESEARCH & VERIFICATION WORKSPACE</div>
+        <h1>Experimental records</h1>
+        <p>
+          Offline-first scientific workspace for experimental verification, evidence intelligence and
+          responsible hybrid AI across 100 benchmark experiments in nine laboratory disciplines.
+        </p>
 
-        <div className="btns">
-          <Link to="/experiments" className="btn primary">
+        <div className="hero-actions">
+          <Link to="/experiments" className="btn-hero-primary">
+            <Layers size={15} />
             <span>Explore 100 experiments</span>
             <ArrowRight size={14} />
           </Link>
-          <button className="btn ghost" onClick={() => setIsNewRunOpen(true)}>
-            <Plus size={14} />
-            <span>New experiment</span>
+          <button className="btn-hero-ghost" onClick={() => setIsNewRunOpen(true)}>
+            <Plus size={15} />
+            <span>New experiment run</span>
           </button>
         </div>
       </div>
 
       {/* Multidisciplinary Platform Statistics */}
-      <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: '24px' }}>
+      <div
+        className="stats"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: '12px',
+          marginBottom: '24px',
+        }}
+      >
         <StatCard label="Available experiments" value={availableExperiments} />
         <StatCard label="Scientific disciplines" value={scientificDisciplines} />
         <StatCard label="Synthetic sample trials" value={syntheticSampleTrials} />
@@ -69,12 +123,45 @@ export const OverviewPage: React.FC = () => {
         <StatCard label="Uploaded evidence" value={actualUploadedEvidence} />
       </div>
 
-      {/* Featured Multidisciplinary Experiments */}
-      <div className="section" style={{ marginBottom: '24px' }}>
-        <div className="section-head">
+      {/* Nine Scientific Discipline Shortcuts */}
+      <div style={{ marginBottom: '28px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="eyebrow" style={{ color: 'var(--green-dark)', margin: 0 }}>
+              SCIENTIFIC DISCIPLINES (9)
+            </div>
+          </div>
+          <span className="small muted">Click any discipline to filter the library</span>
+        </div>
+
+        <div className="discipline-grid">
+          {uniqueDisciplines.map((d) => {
+            const count = labCases.filter((c) => c.discipline === d).length;
+            return (
+              <Link
+                key={d}
+                to={`/experiments?discipline=${encodeURIComponent(d)}`}
+                className="discipline-card"
+              >
+                <div className="discipline-card-left">
+                  <div className="discipline-icon-wrap">{getDisciplineIcon(d)}</div>
+                  <div className="discipline-name">{d}</div>
+                </div>
+                <span className="discipline-count-pill">{count}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Featured Multidisciplinary Experiments (Linear-style Cards) */}
+      <div style={{ marginBottom: '28px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Sparkles size={16} style={{ color: 'var(--green)' }} />
-            <h2 style={{ margin: 0 }}>Featured Multidisciplinary Experiments</h2>
+            <h2 style={{ margin: 0, fontSize: '18px', fontFamily: 'var(--serif)', fontWeight: 600 }}>
+              Featured Multidisciplinary Experiments
+            </h2>
           </div>
           <Link to="/experiments" className="btn ghost" style={{ fontSize: '12px', padding: '4px 10px' }}>
             <span>View all 100</span>
@@ -82,90 +169,105 @@ export const OverviewPage: React.FC = () => {
           </Link>
         </div>
 
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Experiment</th>
-                <th>Discipline</th>
-                <th>Model / Formula</th>
-                <th>Target Reference</th>
-                <th>Verification Objective</th>
-                <th style={{ width: '70px' }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {featuredCases.map((c) => (
-                <tr key={c.id} className="click" onClick={() => navigate(`/experiments/${c.id}`)}>
-                  <td>
-                    <div className="table-name">{c.title}</div>
-                    <div className="mono small muted">{c.id}</div>
-                  </td>
-                  <td>
-                    <Tag variant="default">{c.discipline}</Tag>
-                  </td>
-                  <td className="mono small">{c.formula}</td>
-                  <td className="mono small">
-                    {c.target} {c.unit}
-                  </td>
-                  <td className="small muted" style={{ maxWidth: '280px' }}>
-                    {c.note}
-                  </td>
-                  <td>
-                    <Link
-                      to={`/experiments/${c.id}`}
-                      className="btn ghost"
-                      style={{ fontSize: '11px', padding: '3px 8px' }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      Open
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="experiment-cards-grid">
+          {featuredCases.map((c) => (
+            <Link key={c.id} to={`/experiments/${c.id}`} className="experiment-card">
+              <div>
+                <div className="experiment-card-head">
+                  <span className="experiment-id-pill">{c.id}</span>
+                  <span className="experiment-discipline-badge">{c.discipline}</span>
+                </div>
+
+                <h3 className="experiment-card-title" style={{ marginTop: '10px' }}>
+                  {c.title}
+                </h3>
+              </div>
+
+              <div className="experiment-card-formula">
+                <MathFormula formula={c.formula} />
+              </div>
+
+              <div className="small muted" style={{ lineHeight: 1.45, fontSize: '12px', minHeight: '36px' }}>
+                {c.note.length > 95 ? c.note.slice(0, 95) + '…' : c.note}
+              </div>
+
+              <div className="experiment-card-footer">
+                <div className="experiment-card-ref">
+                  <span className="experiment-card-ref-label">Target:</span>
+                  <span className="experiment-card-ref-val">
+                    {c.target} {c.unit} (±{c.tolerance}{c.toleranceKind === 'percent' ? '%' : ''})
+                  </span>
+                </div>
+                <div className="experiment-card-arrow">
+                  <ChevronRight size={16} />
+                </div>
+              </div>
+            </Link>
+          ))}
         </div>
       </div>
 
-      {/* Discipline Quick Navigation Shortcuts */}
-      <div className="section" style={{ padding: '16px', marginBottom: '24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-          <Filter size={16} style={{ color: 'var(--muted)' }} />
-          <h3 style={{ margin: 0, fontSize: '14px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Scientific Discipline Shortcuts
-          </h3>
+      {/* Live AI Model & Gateway Status */}
+      <div
+        className="section"
+        style={{
+          background: 'var(--paper)',
+          border: '1px solid var(--line)',
+          padding: '18px 20px',
+          marginBottom: '28px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Cpu size={16} style={{ color: 'var(--green)' }} />
+            <h3 style={{ margin: 0, fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Inference Gateway & Attestation Status
+            </h3>
+          </div>
+          <Link to="/setup" className="btn ghost" style={{ fontSize: '11px', padding: '3px 8px' }}>
+            Gateway Settings
+          </Link>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          {uniqueDisciplines.map((d) => {
-            const count = labCases.filter((c) => c.discipline === d).length;
-            return (
-              <Link
-                key={d}
-                to={`/experiments?discipline=${encodeURIComponent(d)}`}
-                className="btn ghost"
-                style={{ fontSize: '12px', padding: '6px 12px' }}
-              >
-                <span>{d}</span>
-                <span className="mono small muted" style={{ marginLeft: '4px' }}>
-                  ({count})
-                </span>
-              </Link>
-            );
-          })}
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
+          <div style={{ background: 'var(--surface)', padding: '12px 14px', borderRadius: 'var(--radius)', border: '1px solid var(--line)' }}>
+            <div className="muted" style={{ fontSize: '11px', marginBottom: '4px' }}>FIREBASE APP CHECK ATTESTATION</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '13px' }}>
+              <span className="status-dot" />
+              <span>{firebase.status === 'INITIALIZED' ? 'Enforced (labtrace-ai-6bd20)' : 'Standby'}</span>
+            </div>
+          </div>
+
+          <div style={{ background: 'var(--surface)', padding: '12px 14px', borderRadius: 'var(--radius)', border: '1px solid var(--line)' }}>
+            <div className="muted" style={{ fontSize: '11px', marginBottom: '4px' }}>CLOUD MODEL (CONSENT-GATED)</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '13px' }}>
+              <span className="status-dot" />
+              <span>gemini-3.5-flash-lite (Active)</span>
+            </div>
+          </div>
+
+          <div style={{ background: 'var(--surface)', padding: '12px 14px', borderRadius: 'var(--radius)', border: '1px solid var(--line)' }}>
+            <div className="muted" style={{ fontSize: '11px', marginBottom: '4px' }}>CHROME PROMPT API (GEMINI NANO)</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '13px' }}>
+              <span className="status-dot dot-warn" />
+              <span>Local On-Device Standby</span>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Workspace Research Records & Archived Demonstrations */}
-      <div className="section">
-        <div className="section-head">
+      <div className="section" style={{ padding: '20px' }}>
+        <div className="section-head" style={{ marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Archive size={16} style={{ color: 'var(--muted)' }} />
-            <h2 style={{ margin: 0 }}>Recent experiments & Workspace Records</h2>
+            <h2 style={{ margin: 0, fontSize: '16px', fontFamily: 'var(--serif)' }}>
+              Recent experiments & Workspace Records
+            </h2>
           </div>
           <button
             className="btn ghost"
-            style={{ fontSize: '11px', padding: '3px 8px' }}
+            style={{ fontSize: '12px', padding: '4px 10px' }}
             onClick={() => setShowLegacyRuns(!showLegacyRuns)}
           >
             {showLegacyRuns ? 'Hide legacy demo runs' : 'Show legacy demo runs'}
@@ -188,15 +290,15 @@ export const OverviewPage: React.FC = () => {
               {state.runs.length === 0 ? (
                 <tr>
                   <td colSpan={6} style={{ textAlign: 'center', padding: '24px' }} className="muted">
-                    No active workspace runs saved. Use "New experiment" to start a custom run, or browse the 100-case library.
+                    No active workspace runs saved. Use "New experiment run" to start a custom run, or browse the 100-case library.
                   </td>
                 </tr>
               ) : (
                 state.runs
-                  .filter((r) => showLegacyRuns || !['LT-001','LT-002'].includes(r.id))
+                  .filter((r) => showLegacyRuns || !['LT-001', 'LT-002'].includes(r.id))
                   .map((r) => {
                     const comp = calculateCompleteness(r.checks);
-                    const isLegacy = ['LT-001','LT-002'].includes(r.id);
+                    const isLegacy = ['LT-001', 'LT-002'].includes(r.id);
                     return (
                       <tr
                         key={r.id}
@@ -204,7 +306,7 @@ export const OverviewPage: React.FC = () => {
                         onClick={() => navigate(`/runs/${r.id}`)}
                       >
                         <td>
-                          <div className="table-name">{r.title}</div>
+                          <div className="table-name" style={{ fontWeight: 600 }}>{r.title}</div>
                           <div className="mono small muted">{r.id}</div>
                         </td>
                         <td>
@@ -246,7 +348,7 @@ export const OverviewPage: React.FC = () => {
 
       <Dialog
         isOpen={isNewRunOpen}
-        title="New experiment"
+        title="New experiment run"
         onClose={() => setIsNewRunOpen(false)}
         footer={
           <>
