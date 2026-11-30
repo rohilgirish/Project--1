@@ -238,13 +238,34 @@ export async function initializeOnDeviceModel(
 }
 
 /**
+ * Utility helper to enforce strict operation timeouts and avoid indefinite loading.
+ */
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, operationName: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${operationName} timed out after ${timeoutMs / 1000}s. Please check your connection and try again.`));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+/**
  * Computes a cryptographic SHA-256 hash of a payload bound to its classification type and model.
  * Fails closed by throwing an error if the Web Crypto API is unavailable.
  */
 export async function computePayloadHash(
   prompt: string,
   payloadType: PayloadClassification = 'approved_sanitized_summary',
-  modelName: string = 'gemini-3.8-flash'
+  modelName: string = 'gemini-3.5-flash-lite'
 ): Promise<string> {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     throw new Error('Web Crypto API unavailable: Cannot compute cryptographic payload consent hash.');
@@ -287,7 +308,7 @@ function mapToDataClass(classification: PayloadClassification): DataClass {
 /**
  * Prepares and previews a cloud inference request, returning a function to approve it via explicit user gesture.
  */
-export function serializeCloudRequest(prompt: string, modelName = 'gemini-3.8-flash', projectId = ''): string {
+export function serializeCloudRequest(prompt: string, modelName = 'gemini-3.5-flash-lite', projectId = ''): string {
   return JSON.stringify({ projectId, model: modelName, content: prompt });
 }
 
@@ -323,7 +344,7 @@ export async function executeInference(
   overrideModelName?: string
 ): Promise<InferenceResult> {
   const t0 = performance.now();
-  const modelName = overrideModelName || firebase.config.cloudModel || 'gemini-3.8-flash';
+  const modelName = overrideModelName || firebase.config.cloudModel || 'gemini-3.5-flash-lite';
   const dataClass = mapToDataClass(payloadType);
 
   // 1. Policy Assessment
@@ -442,7 +463,7 @@ export async function executeInference(
 
       // Cloud-capable operations require a real App Check token. Never log it.
       if (!firebase.appCheck) throw new Error('App Check is not initialized; cloud request blocked.');
-      const attestation = await getToken(firebase.appCheck);
+      const attestation = await withTimeout(getToken(firebase.appCheck), 15000, 'App Check token acquisition');
       if (!attestation.token) throw new Error('App Check attestation unavailable; cloud request blocked.');
       // Hybrid PREFER_ON_DEVICE or Cloud ONLY_IN_CLOUD
       const sdkMode = mode === 'PREFER_ON_DEVICE' ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.ONLY_IN_CLOUD;
@@ -451,7 +472,7 @@ export async function executeInference(
         try { await sdkModel.initializeDeviceModel(); initializedModels.add(sdkModel); } catch { /* authorized fallback is allowed */ }
       }
 
-      const res = await sdkModel.generateContent(content as any);
+      const res = await withTimeout(sdkModel.generateContent(content as any), 60000, 'Cloud inference request');
       const text = res.response.text();
       const rawSource = (res.response as any)?.inferenceSource;
       const actualSource =

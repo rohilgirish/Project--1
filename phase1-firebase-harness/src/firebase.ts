@@ -71,7 +71,7 @@ export function getFirebaseConfigFromEnv(): FirebaseClientConfig | null {
       import.meta.env.VITE_FIREBASE_RECAPTCHA_KEY ||
       import.meta.env.VITE_FIREBASE_RECAPTCHA_SITE_KEY ||
       undefined,
-    cloudModelId: import.meta.env.VITE_FIREBASE_CLOUD_MODEL || 'gemini-3.8-flash',
+    cloudModelId: import.meta.env.VITE_FIREBASE_CLOUD_MODEL || 'gemini-3.5-flash-lite',
   };
 }
 
@@ -96,7 +96,7 @@ export function initFirebaseSystem(
     apiKey: 'STANDBY_CLIENT_KEY_LOCAL_DEV',
     projectId: 'labtrace-ai-standby',
     appId: '1:1234567890:web:standby-harness',
-    cloudModelId: 'gemini-3.8-flash',
+    cloudModelId: 'gemini-3.5-flash-lite',
   };
 
   try {
@@ -191,7 +191,7 @@ export function getModelForMode(
     );
   }
 
-  const modelName = options?.model || system.config.cloudModelId || 'gemini-3.8-flash';
+  const modelName = options?.model || system.config.cloudModelId || 'gemini-3.5-flash-lite';
   const cacheKey = `${mode}:${modelName}`;
   const existing = modelCache.get(cacheKey);
   if (existing) {

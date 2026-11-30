@@ -101,7 +101,7 @@ export const ReportsPage: React.FC = () => {
     try {
       const minimized = minimizePassport(passport);
       const narrativePrompt = buildReportNarrativePrompt(JSON.stringify(minimized));
-      const modelName = firebase.config.cloudModel || 'gemini-3.8-flash';
+      const modelName = firebase.config.cloudModel || 'gemini-3.5-flash-lite';
       const exactRequest = serializeCloudRequest(narrativePrompt, modelName, firebase.config.projectId || '');
       const prep = await requestCloudConsent(
         { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD', modelName },

@@ -12,7 +12,7 @@
 
 Modern scientific education and bench research suffer from documentation opacity, undetected arithmetic discrepancies, ambiguous observational notes, and privacy risks when student or bench data is transmitted to cloud AI. LabTrace AI bridges this gap by combining **100% reproducible deterministic mathematical models** across 9 scientific disciplines with a **zero-leak hybrid AI architecture**.
 
-Private bench data, photographs, and observational notes remain strictly on-device in `ONLY_ON_DEVICE` mode via Chrome's Built-in AI Prompt API (Gemini Nano). Cloud inference (`ONLY_IN_CLOUD`) is strictly consent-gated, bound to canonical cryptographic payload digests, and powered by **Firebase AI Logic SDK** with **Gemini 3.8 Flash** under **Firebase App Check** (reCAPTCHA Enterprise) attestation.
+Private bench data, photographs, and observational notes remain strictly on-device in `ONLY_ON_DEVICE` mode via Chrome's Built-in AI Prompt API (Gemini Nano). Cloud inference (`ONLY_IN_CLOUD`) is strictly consent-gated, bound to canonical cryptographic payload digests, and powered by **Firebase AI Logic SDK** with **Gemini 3.5 Flash Lite** under **Firebase App Check** (reCAPTCHA Enterprise) attestation.
 
 ---
 
@@ -60,7 +60,7 @@ Every case includes:
 |   |   • Sensitive photographs                       • Minimized derived counts only            |   |
 |   |   • Private raw bench records                   • Gated by explicit single-use grant       |   |
 |   |   • Chrome Prompt API (Gemini Nano)             • Canonical SHA-256 digest preview         |   |
-|   |   • Fails closed if unavailable                 • Firebase AI Logic SDK + Gemini 3.8 Flash |   |
+|   |   • Fails closed if unavailable                 • Firebase AI Logic SDK + Gemini 3.5 Flash Lite |   |
 |   |   • 0 network calls                             • Protected by Firebase App Check          |   |
 |   +--------------------------------------------------------------------------------------------+   |
 +----------------------------------------------------------------------------------------------------+
@@ -85,7 +85,7 @@ To prevent hallucinated numbers from compromising experimental veracity, LabTrac
    - Initialized via Firebase AI Logic SDK `initializeDeviceModel()` targeting Chrome Built-in AI (`window.ai.languageModel` / `window.LanguageModel`).
    - If on-device Gemini Nano is not available, the gateway **strictly fails closed** with an honest `unavailable` status. Private observations and photographs are never diverted to the cloud.
 2. **`ONLY_IN_CLOUD` Mode**:
-   - Powered by **Firebase AI Logic SDK** with **Gemini 3.8 Flash**.
+   - Powered by **Firebase AI Logic SDK** with **Gemini 3.5 Flash Lite** (`gemini-3.5-flash-lite`).
    - Requires explicit, single-use user consent via a modal displaying the exact serialized outgoing prompt and canonical SHA-256 cryptographic digest.
    - Restricts payload to minimized summary counts (e.g. `{ total: 3, within: 2, outside: 1, incomplete: 0 }`). Bench notes, raw measurements, instrument photos, and student identities are never included.
    - Enforces **Firebase App Check** attestation (reCAPTCHA Enterprise on production, Debug Provider on localhost) before any cloud call is permitted.

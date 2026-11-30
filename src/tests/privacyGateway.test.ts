@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+﻿import { describe, it, expect } from 'vitest';
 import {
   computePayloadHash,
   sanitizeAiText,
@@ -18,7 +18,7 @@ describe('Privacy Gateway, Cryptographic Consent & Inference Routing', () => {
     status: 'CONFIG_STANDBY',
     config: {
       projectId: 'labtrace-test',
-      cloudModel: 'gemini-3.8-flash',
+      cloudModel: 'gemini-3.5-flash-lite',
     },
   };
 
