@@ -92,6 +92,14 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         requiredTrials: activeVer.requiredTrials,
         nominal: activeVer.nominal,
         tolerancePercent: activeVer.tolerancePercent,
+        templateId: p.templateId || activeVer.templateId,
+        formula: p.formula || activeVer.formula,
+        target: p.target ?? activeVer.target,
+        tolerance: p.tolerance ?? activeVer.tolerance,
+        toleranceKind: p.toleranceKind || activeVer.toleranceKind,
+        unit: p.unit || activeVer.unit,
+        fields: p.fields || activeVer.fields,
+        assumptions: p.assumptions || activeVer.assumptions,
       };
     });
 
@@ -117,6 +125,14 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           requiredTrials: matchedVersion.requiredTrials,
           nominal: matchedVersion.nominal,
           tolerancePercent: matchedVersion.tolerancePercent,
+          templateId: matchedVersion.templateId || matchedProtocolRecord?.templateId,
+          formula: matchedVersion.formula || matchedProtocolRecord?.formula,
+          target: matchedVersion.target ?? matchedProtocolRecord?.target,
+          tolerance: matchedVersion.tolerance ?? matchedProtocolRecord?.tolerance,
+          toleranceKind: matchedVersion.toleranceKind || matchedProtocolRecord?.toleranceKind,
+          unit: matchedVersion.unit || matchedProtocolRecord?.unit,
+          fields: matchedVersion.fields || matchedProtocolRecord?.fields,
+          assumptions: matchedVersion.assumptions || matchedProtocolRecord?.assumptions,
         };
 
         const runMeasurements: MeasurementPair[] = measurementRecords
@@ -149,6 +165,9 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
                 dataUrl,
                 step: e.stepId,
                 created: e.createdAt,
+                runId: e.runId,
+                templateId: e.templateId,
+                observationIndex: e.observationIndex,
               };
             })
         );
@@ -166,6 +185,10 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
               reviewNote: f.reviewNote || '', // Faithfully reconstructed
               source: f.source,
               evidenceIds: f.evidenceIds || [],
+              runId: f.runId,
+              severity: f.severity,
+              fieldIndex: f.fieldIndex,
+              trialIndex: f.trialIndex,
             };
           });
 
@@ -198,6 +221,18 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           findings: runFindings,
           reviews: runReviews,
           checks: [],
+          templateId: r.templateId,
+          discipline: r.discipline,
+          formula: r.formula,
+          unit: r.unit,
+          target: r.target,
+          tolerance: r.tolerance,
+          toleranceKind: r.toleranceKind,
+          fields: r.fields,
+          trials: r.trials,
+          trialResults: r.trialResults,
+          assumptions: r.assumptions,
+          aiAnalysis: r.aiAnalysis,
         };
       })
     );
@@ -252,6 +287,14 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           activeVersionId: versionId,
           createdAt: now,
           updatedAt: now,
+          templateId: p.templateId,
+          formula: p.formula,
+          target: p.target,
+          tolerance: p.tolerance,
+          toleranceKind: p.toleranceKind,
+          unit: p.unit,
+          fields: p.fields,
+          assumptions: p.assumptions,
         },
         version: {
           id: versionId,
@@ -265,6 +308,14 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           sourceHash,
           approvedAt: now,
           createdAt: now,
+          templateId: p.templateId,
+          formula: p.formula,
+          target: p.target,
+          tolerance: p.tolerance,
+          toleranceKind: p.toleranceKind,
+          unit: p.unit,
+          fields: p.fields,
+          assumptions: p.assumptions,
         },
       });
     }
@@ -295,6 +346,18 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         findings: r.findings,
         reviews: r.reviews,
         checks: r.checks,
+        templateId: r.templateId,
+        discipline: r.discipline,
+        formula: r.formula,
+        unit: r.unit,
+        target: r.target,
+        tolerance: r.tolerance,
+        toleranceKind: r.toleranceKind,
+        fields: r.fields,
+        trials: r.trials,
+        trialResults: r.trialResults,
+        assumptions: r.assumptions,
+        aiAnalysis: r.aiAnalysis,
       };
       const contentHash = await computeContentHash(JSON.stringify(snapshot));
 
@@ -337,6 +400,8 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           blob,
           textContent: ev.text,
           createdAt: ev.created || now,
+          templateId: ev.templateId,
+          observationIndex: ev.observationIndex,
         });
       }
 
@@ -349,7 +414,7 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           runId: r.id,
           requirementId: f.id,
           stepId: f.step,
-          severity: f.id === 'resistor' ? 'error' : 'warn',
+          severity: f.severity || (f.id === 'resistor' ? 'error' : 'warn'),
           title: f.title,
           detail: f.detail,
           status: f.status,
@@ -357,6 +422,9 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           source: f.source,
           evidenceIds: f.evidenceIds || [],
           createdAt: now,
+          templateId: f.templateId,
+          trialIndex: f.trialIndex,
+          fieldIndex: f.fieldIndex,
         });
       }
 
@@ -387,6 +455,18 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
           notes: r.notes || '',
           createdAt: r.created || now,
           updatedAt: now,
+          templateId: r.templateId,
+          discipline: r.discipline,
+          formula: r.formula,
+          unit: r.unit,
+          target: r.target,
+          tolerance: r.tolerance,
+          toleranceKind: r.toleranceKind,
+          fields: r.fields,
+          trials: r.trials,
+          trialResults: r.trialResults,
+          assumptions: r.assumptions,
+          aiAnalysis: r.aiAnalysis,
         },
         contentHash,
         snapshot,

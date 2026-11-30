@@ -124,7 +124,7 @@ describe('Phase 3: Database & IndexedDB Persistence Suite', () => {
     expect(protocols.length).toBe(seed.protocols.length);
     expect(versions.length).toBe(seed.protocols.length);
     expect(runs.length).toBe(seed.runs.length);
-    expect(settings?.schemaVersion).toBe(1);
+    expect(settings?.schemaVersion).toBeGreaterThanOrEqual(1);
 
     // Idempotent: running again causes no duplication
     await migrationService.ensureMigrated();

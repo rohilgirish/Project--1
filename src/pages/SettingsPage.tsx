@@ -174,10 +174,17 @@ export const SettingsPage: React.FC = () => {
             <strong>Engine:</strong> IndexedDB (Dexie.js v4 • 11 versioned tables)
           </span>
           <span className="small">
+            <strong>Schema:</strong>{' '}
+            <Tag variant="ok">V2 (Multidisciplinary Catalog)</Tag>
+          </span>
+          <span className="small">
             <strong>Status:</strong>{' '}
             <Tag variant={saveStatus === 'error' ? 'error' : saveStatus === 'saving' ? 'warn' : 'ok'}>
               {saveStatus === 'error' ? 'Write error' : saveStatus === 'saving' ? 'Saving...' : 'Synced to disk'}
             </Tag>
+          </span>
+          <span className="small muted">
+            ({state.protocols.length} protocols • {state.runs.length} runs • {state.runs.reduce((acc, r) => acc + (r.evidence?.length || 0), 0)} evidence records)
           </span>
         </div>
 

@@ -63,8 +63,15 @@ function load(c: LabCase): Draft {
 }
 
 const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
-  const { firebase } = useWorkspace();
-  const [draft, setDraft] = useState<Draft>(() => load(c));
+  const { firebase, syncCaseDraft, getRunByTemplateId, showToast, updateRun } = useWorkspace();
+  const linkedRun = getRunByTemplateId(c.id);
+
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (linkedRun && linkedRun.trials && linkedRun.trials.length === 3) {
+      return { trials: linkedRun.trials, notes: linkedRun.notes || c.note };
+    }
+    return load(c);
+  });
   const [activeTab, setActiveTab] = useState<'overview' | 'observations' | 'evidence' | 'ai_review' | 'report'>('overview');
 
   const [cloud, setCloud] = useState<{
@@ -77,12 +84,32 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
 
   useEffect(() => () => consentGate.revoke(), []);
 
-  const [save, setSave] = useState('Local training record');
+  const [save, setSave] = useState('Synced with Workspace Run');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
   const [image, setImage] = useState<{ mimeType: string; data: string } | null>(null);
   const [imageName, setImageName] = useState('');
+
+  // Initial sync on mount if no run yet
+  useEffect(() => {
+    if (!linkedRun) {
+      syncCaseDraft(c.id, draft);
+    }
+  }, [c.id, linkedRun, draft, syncCaseDraft]);
+
+  // Pre-populate evidence from linked run if available
+  useEffect(() => {
+    if (!image && linkedRun && linkedRun.evidence && linkedRun.evidence.length > 0) {
+      const lastImg = [...linkedRun.evidence].reverse().find((e) => e.dataUrl);
+      if (lastImg && lastImg.dataUrl) {
+        const mime = lastImg.type || 'image/jpeg';
+        const base64 = lastImg.dataUrl.includes(',') ? lastImg.dataUrl.split(',')[1] : lastImg.dataUrl;
+        setImage({ mimeType: mime, data: base64 });
+        setImageName(lastImg.name);
+      }
+    }
+  }, [linkedRun, image]);
 
   // Deterministic evaluation of all 3 trials
   const trialEvaluations = useMemo(() => {
@@ -106,7 +133,14 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
     setResult('');
     try {
       localStorage.setItem('labtrace.training.v1.' + c.id, JSON.stringify(next));
-      setSave('Saved locally');
+      syncCaseDraft(
+        c.id,
+        next,
+        image && imageName
+          ? { mimeType: image.mimeType, data: `data:${image.mimeType};base64,${image.data}`, name: imageName }
+          : null
+      );
+      setSave('Synced with Workspace');
     } catch {
       setSave('Save failed; keep this tab open and export your draft.');
     }
@@ -154,6 +188,16 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
         return;
       }
       setCloudResult(r.sanitizedText);
+      if (linkedRun) {
+        updateRun({
+          ...linkedRun,
+          aiAnalysis: {
+            ...linkedRun.aiAnalysis,
+            inCloud: r.sanitizedText,
+            lastRun: new Date().toISOString(),
+          },
+        });
+      }
     } catch {
       setError('Cloud review failed. Prepare a fresh consent preview before retrying.');
     } finally {
@@ -173,16 +217,23 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
       return;
     }
     try {
-      const data = await new Promise<string>((resolve, reject) => {
+      const fullDataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onload = () => resolve(String(reader.result));
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
+      const data = fullDataUrl.split(',')[1] || '';
       if (!data) throw Error('Empty file');
       setImage({ mimeType: file.type, data });
       setImageName(file.name);
       setError('');
+      syncCaseDraft(c.id, draft, {
+        mimeType: file.type,
+        data: fullDataUrl,
+        name: file.name,
+      });
+      showToast(`Attached evidence to workspace: ${file.name}`);
     } catch {
       setError('Unable to read image.');
     }
@@ -251,6 +302,16 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
         return;
       }
       setResult(response.sanitizedText);
+      if (linkedRun) {
+        updateRun({
+          ...linkedRun,
+          aiAnalysis: {
+            ...linkedRun.aiAnalysis,
+            onDevice: response.sanitizedText,
+            lastRun: new Date().toISOString(),
+          },
+        });
+      }
     } catch {
       setError('Local review failed. No cloud fallback is enabled.');
     } finally {
@@ -315,6 +376,14 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
         </div>
 
         <div className="btns">
+          {linkedRun && (
+            <Link className="btn ghost" to={`/runs/${linkedRun.id}`} title="View in core Experiment Workspace">
+              <span>Workspace Run ({linkedRun.id})</span>
+            </Link>
+          )}
+          <span className="small muted" style={{ alignSelf: 'center', marginRight: '6px' }}>
+            {save}
+          </span>
           <Link className="btn ghost" to="/experiments">
             <span>All 100 cases</span>
           </Link>

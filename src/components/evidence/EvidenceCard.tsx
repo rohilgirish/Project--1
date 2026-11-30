@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileText, Trash2, Camera, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { FileText, Trash2, Camera, CheckCircle2, AlertTriangle, Download } from 'lucide-react';
 import { EvidenceItem } from '../../domain/models/types';
 import { Tag } from '../feedback/Tag';
 import { useWorkspace } from '../../state/WorkspaceContext';
@@ -344,6 +344,26 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({ item, runId, onDelet
           >
             <CheckCircle2 size={12} />
             <span>{showComparison ? 'Hide comparison' : 'Compare with reading'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="iconbtn"
+            title={`Download ${item.name}`}
+            aria-label={`Download ${item.name}`}
+            onClick={() => {
+              const a = document.createElement('a');
+              a.download = item.name;
+              if (item.dataUrl) {
+                a.href = item.dataUrl;
+              } else {
+                const blob = new Blob([item.text || ''], { type: item.type || 'text/plain' });
+                a.href = URL.createObjectURL(blob);
+              }
+              a.click();
+            }}
+          >
+            <Download size={13} />
           </button>
 
           {onDelete && (

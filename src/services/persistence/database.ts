@@ -13,6 +13,14 @@ export interface ProtocolRecord {
   activeVersionId: string;
   createdAt: string;
   updatedAt: string;
+  templateId?: string;
+  formula?: string;
+  target?: number;
+  tolerance?: number;
+  toleranceKind?: 'percent' | 'absolute';
+  unit?: string;
+  fields?: string[];
+  assumptions?: string | string[];
 }
 
 export interface ProtocolVersionRecord {
@@ -27,6 +35,14 @@ export interface ProtocolVersionRecord {
   sourceHash: string;
   approvedAt: string;
   createdAt: string;
+  templateId?: string;
+  formula?: string;
+  target?: number;
+  tolerance?: number;
+  toleranceKind?: 'percent' | 'absolute';
+  unit?: string;
+  fields?: string[];
+  assumptions?: string | string[];
 }
 
 export interface RunRecord {
@@ -41,6 +57,18 @@ export interface RunRecord {
   revisionNumber: number;
   createdAt: string;
   updatedAt: string;
+  templateId?: string;
+  discipline?: Discipline;
+  formula?: string;
+  unit?: string;
+  target?: number;
+  tolerance?: number;
+  toleranceKind?: 'percent' | 'absolute';
+  fields?: string[];
+  trials?: string[][];
+  trialResults?: any[];
+  assumptions?: string[];
+  aiAnalysis?: any;
 }
 
 export interface RunRevisionRecord {
@@ -75,6 +103,8 @@ export interface EvidenceRecord {
   blob: Blob;
   textContent?: string;
   createdAt: string;
+  templateId?: string;
+  observationIndex?: number;
 }
 
 export interface FindingRecord {
@@ -91,6 +121,9 @@ export interface FindingRecord {
   source: 'Rule-based check' | 'AI semantic check';
   evidenceIds: string[];
   createdAt: string;
+  templateId?: string;
+  trialIndex?: number;
+  fieldIndex?: number;
 }
 
 export interface ReviewEventRecord {

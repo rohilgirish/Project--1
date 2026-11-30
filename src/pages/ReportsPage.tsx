@@ -10,6 +10,7 @@ import { buildReportNarrativePrompt } from '../features/intelligence/prompts';
 import { executeInference, requestCloudConsent, ConsentPreview, serializeCloudRequest, consentGate } from '../services/ai/aiGateway';
 import { AIResponse } from '../components/feedback/AIResponse';
 import { Dialog } from '../components/feedback/Dialog';
+import { labCases, evaluateCase, type LabCase } from '../features/labCatalog/cases';
 
 export const ReportsPage: React.FC = () => {
   const { state, firebase, showToast, saveStatus, isHydrating } = useWorkspace();
@@ -22,6 +23,12 @@ export const ReportsPage: React.FC = () => {
   const savedRevision = useSavedRevision(run, !isHydrating && (saveStatus === 'saved' || saveStatus === 'idle'));
   const comp = run ? calculateCompleteness(run.checks) : null;
   const gaps = run ? run.checks.filter((c) => !c.ok) : [];
+
+  const matchedCase: LabCase | undefined = useMemo(() => {
+    if (!run) return undefined;
+    const cid = run.templateId || protocol?.templateId;
+    return cid ? labCases.find((c) => c.id === cid) : undefined;
+  }, [run, protocol]);
 
   // Cloud narrative state
   const [narrativeRecord, setNarrativeRecord] = useState<{ revisionId: string; text: string; source: string } | null>(null);
@@ -59,16 +66,41 @@ export const ReportsPage: React.FC = () => {
     }
 
     try {
-      const nominal = protocol?.nominal ?? null;
-      const tolerance = protocol?.tolerancePercent ?? null;
-      const trials = run.measurements.map((m) => {
-        const check = assessOhmTrial(m.v, m.i, nominal, tolerance);
-        const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;
-        return {
-          resistanceOhm,
-          consistency: check.status,
-        };
-      });
+      let trials: Array<{
+        resistanceOhm: number | null;
+        consistency: 'within_tolerance' | 'outside_tolerance' | 'review_required' | 'incomplete' | 'invalid';
+      }> = [];
+
+      if (matchedCase && run.trials && run.trials.length > 0) {
+        trials = run.trials.map((t) => {
+          const evalResult = evaluateCase(matchedCase, t);
+          const consistency =
+            evalResult.status === 'within'
+              ? 'within_tolerance'
+              : evalResult.status === 'outside'
+              ? 'outside_tolerance'
+              : evalResult.status === 'incomplete'
+              ? 'incomplete'
+              : 'invalid';
+          const val = evalResult.value;
+          return {
+            resistanceOhm:
+              val !== null && Number.isFinite(val) && val > 0 ? val : val === 0 ? 0.0001 : null,
+            consistency,
+          };
+        });
+      } else {
+        const nominal = protocol?.nominal ?? null;
+        const tolerance = protocol?.tolerancePercent ?? null;
+        trials = run.measurements.map((m) => {
+          const check = assessOhmTrial(m.v, m.i, nominal, tolerance);
+          const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;
+          return {
+            resistanceOhm,
+            consistency: check.status,
+          };
+        });
+      }
 
       const realEvidenceIds = run.evidence.map((e) => e.id);
 
@@ -291,8 +323,10 @@ export const ReportsPage: React.FC = () => {
               <div className="label">Documentation Coverage</div>
             </div>
             <div className="stat">
-              <div className="n">{run.measurements.filter((m) => m.v && m.i).length}</div>
-              <div className="label">Paired Readings</div>
+              <div className="n">
+                {run.trials ? run.trials.length : run.measurements.filter((m) => m.v && m.i).length}
+              </div>
+              <div className="label">{run.trials ? 'Recorded Trials' : 'Paired Readings'}</div>
             </div>
             <div className="stat">
               <div className="n">{run.evidence.length}</div>
@@ -311,7 +345,7 @@ export const ReportsPage: React.FC = () => {
               </h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', fontSize: '12px' }}>
                 <div><strong>Valid Measurements:</strong> {passport.measurements.valid} / {passport.measurements.total}</div>
-                <div><strong>Mean Resistance:</strong> {passport.measurements.meanResistanceOhm !== null ? `${passport.measurements.meanResistanceOhm.toFixed(2)} Ω` : '—'}</div>
+                <div><strong>Mean Result:</strong> {passport.measurements.meanResistanceOhm !== null ? `${passport.measurements.meanResistanceOhm.toFixed(2)} ${run.unit || matchedCase?.unit || 'Ω'}` : '—'}</div>
                 <div><strong>Within Tolerance:</strong> {passport.measurements.withinTolerance}</div>
                 <div><strong>Outside Tolerance:</strong> {passport.measurements.outsideTolerance}</div>
                 <div><strong>Needs Review:</strong> {passport.measurements.needsReview}</div>
@@ -350,34 +384,80 @@ export const ReportsPage: React.FC = () => {
             </table>
           </div>
 
-          <h2>Measurements & Calculated Resistance</h2>
-          <div className="table-wrap" style={{ margin: '8px 0 20px' }}>
-            <table>
-              <thead>
-                <tr>
-                  <th style={{ width: '60px' }}>Trial</th>
-                  <th>Voltage (V)</th>
-                  <th>Current (mA)</th>
-                  <th>Calculated R (Ω)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {run.measurements.map((m, idx) => {
-                  const v = Number(m.v);
-                  const i = Number(m.i);
-                  const r = Number.isFinite(v) && Number.isFinite(i) && i !== 0 ? (1000 * v / i).toFixed(2) : '—';
-                  return (
-                    <tr key={m.id}>
-                      <td className="mono">{idx + 1}</td>
-                      <td className="mono">{m.v || '—'}</td>
-                      <td className="mono">{m.i || '—'}</td>
-                      <td className="mono" style={{ fontWeight: 600 }}>{r}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <h2>Measurements & Calculated Results</h2>
+          {matchedCase && run.trials ? (
+            <div className="table-wrap" style={{ margin: '8px 0 20px' }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: '60px' }}>Trial</th>
+                    {(run.fields || matchedCase.fields).map((f) => (
+                      <th key={f}>{f}</th>
+                    ))}
+                    <th>Result ({matchedCase.unit})</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {run.trials.map((row, idx) => {
+                    const evalResult = evaluateCase(matchedCase, row);
+                    return (
+                      <tr key={idx}>
+                        <td className="mono">{idx + 1}</td>
+                        {row.map((val, cIdx) => (
+                          <td key={cIdx} className="mono">
+                            {val || '—'}
+                          </td>
+                        ))}
+                        <td className="mono" style={{ fontWeight: 600 }}>
+                          {evalResult.value !== null ? Number(evalResult.value.toPrecision(6)) : '—'}
+                        </td>
+                        <td>
+                          <span className={`trial-status trial-${evalResult.status}`}>
+                            {evalResult.status === 'within'
+                              ? 'Within reference'
+                              : evalResult.status === 'outside'
+                              ? 'Discrepancy'
+                              : evalResult.status === 'incomplete'
+                              ? 'Incomplete'
+                              : 'Invalid'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="table-wrap" style={{ margin: '8px 0 20px' }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: '60px' }}>Trial</th>
+                    <th>Voltage (V)</th>
+                    <th>Current (mA)</th>
+                    <th>Calculated R (Ω)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {run.measurements.map((m, idx) => {
+                    const v = Number(m.v);
+                    const i = Number(m.i);
+                    const r = Number.isFinite(v) && Number.isFinite(i) && i !== 0 ? (1000 * v / i).toFixed(2) : '—';
+                    return (
+                      <tr key={m.id}>
+                        <td className="mono">{idx + 1}</td>
+                        <td className="mono">{m.v || '—'}</td>
+                        <td className="mono">{m.i || '—'}</td>
+                        <td className="mono" style={{ fontWeight: 600 }}>{r}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <h2>Evidence references</h2>
           {run.evidence.length === 0 ? (

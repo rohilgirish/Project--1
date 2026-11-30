@@ -1,6 +1,6 @@
 import { LabTraceDatabase } from './database';
 import { WorkspaceState } from '../../domain/models/types';
-import { createSeedWorkspace } from '../../domain/models/seed';
+import { createSeedWorkspace, generateCatalogueProtocols } from '../../domain/models/seed';
 import { dataUrlToBlob, computeContentHash } from './blobUtils';
 import { WorkspaceStateSchema } from '../../domain/schemas/entitySchemas';
 
@@ -19,7 +19,75 @@ export class MigrationService {
    */
   public async ensureMigrated(): Promise<void> {
     const settings = await this.db.settings.get('app_settings');
-    if (settings && settings.schemaVersion >= 1) {
+    const now = new Date().toISOString();
+
+    if (settings && settings.schemaVersion >= 2) {
+      return;
+    }
+
+    if (settings && settings.schemaVersion === 1) {
+      // V1 -> V2 Migration: Ensure all 100 multidisciplinary catalogue protocols are seeded
+      const protocolCount = await this.db.protocols.count();
+      if (protocolCount < 101) {
+        const catalogueProtocols = generateCatalogueProtocols();
+        for (const p of catalogueProtocols) {
+          const existing = await this.db.protocols.get(p.id);
+          if (!existing) {
+            const versionId = `PV-${p.id}-v${p.version || '1.0'}`;
+            const sourceHash = await computeContentHash(
+              JSON.stringify({
+                steps: p.steps,
+                nominal: p.nominal,
+                tolerance: p.tolerancePercent,
+                trials: p.requiredTrials,
+              })
+            );
+            await this.db.protocols.put({
+              id: p.id,
+              title: p.title,
+              discipline: p.discipline,
+              activeVersionId: versionId,
+              createdAt: now,
+              updatedAt: now,
+              templateId: p.templateId,
+              formula: p.formula,
+              target: p.target,
+              tolerance: p.tolerance,
+              toleranceKind: p.toleranceKind,
+              unit: p.unit,
+              fields: p.fields,
+              assumptions: p.assumptions,
+            });
+            await this.db.protocolVersions.put({
+              id: versionId,
+              protocolId: p.id,
+              version: p.version || '1.0',
+              description: p.description,
+              steps: p.steps,
+              requiredTrials: p.requiredTrials,
+              nominal: p.nominal ?? 0,
+              tolerancePercent: p.tolerancePercent ?? 0,
+              sourceHash,
+              approvedAt: now,
+              createdAt: now,
+              templateId: p.templateId,
+              formula: p.formula,
+              target: p.target,
+              tolerance: p.tolerance,
+              toleranceKind: p.toleranceKind,
+              unit: p.unit,
+              fields: p.fields,
+              assumptions: p.assumptions,
+            });
+          }
+        }
+      }
+
+      await this.db.settings.put({
+        ...settings,
+        schemaVersion: 2,
+        updatedAt: now,
+      });
       return;
     }
 
@@ -92,6 +160,14 @@ export class MigrationService {
           activeVersionId: versionId,
           createdAt: now,
           updatedAt: now,
+          templateId: p.templateId,
+          formula: p.formula,
+          target: p.target,
+          tolerance: p.tolerance,
+          toleranceKind: p.toleranceKind,
+          unit: p.unit,
+          fields: p.fields,
+          assumptions: p.assumptions,
         },
         version: {
           id: versionId,
@@ -105,6 +181,14 @@ export class MigrationService {
           sourceHash,
           approvedAt: now,
           createdAt: now,
+          templateId: p.templateId,
+          formula: p.formula,
+          target: p.target,
+          tolerance: p.tolerance,
+          toleranceKind: p.toleranceKind,
+          unit: p.unit,
+          fields: p.fields,
+          assumptions: p.assumptions,
         },
       });
     }
@@ -137,6 +221,18 @@ export class MigrationService {
         findings: r.findings,
         reviews: r.reviews,
         checks: r.checks,
+        templateId: r.templateId,
+        discipline: r.discipline,
+        formula: r.formula,
+        unit: r.unit,
+        target: r.target,
+        tolerance: r.tolerance,
+        toleranceKind: r.toleranceKind,
+        fields: r.fields,
+        trials: r.trials,
+        trialResults: r.trialResults,
+        assumptions: r.assumptions,
+        aiAnalysis: r.aiAnalysis,
       };
       const contentHash = await computeContentHash(JSON.stringify(snapshot));
 
@@ -182,6 +278,8 @@ export class MigrationService {
             blob,
             textContent: ev.text,
             createdAt: ev.created || now,
+            templateId: ev.templateId,
+            observationIndex: ev.observationIndex,
           });
         }
       }
@@ -196,7 +294,7 @@ export class MigrationService {
             runId: r.id,
             requirementId: f.id,
             stepId: f.step,
-            severity: f.id === 'resistor' ? 'error' : 'warn',
+            severity: f.severity || (f.id === 'resistor' ? 'error' : 'warn'),
             title: f.title,
             detail: f.detail,
             status: f.status,
@@ -204,6 +302,9 @@ export class MigrationService {
             source: f.source,
             evidenceIds: f.evidenceIds || [],
             createdAt: now,
+            templateId: f.templateId,
+            trialIndex: f.trialIndex,
+            fieldIndex: f.fieldIndex,
           });
         }
       }
@@ -237,6 +338,18 @@ export class MigrationService {
           revisionNumber: revNumber,
           createdAt: r.created || now,
           updatedAt: r.updated || now,
+          templateId: r.templateId,
+          discipline: r.discipline,
+          formula: r.formula,
+          unit: r.unit,
+          target: r.target,
+          tolerance: r.tolerance,
+          toleranceKind: r.toleranceKind,
+          fields: r.fields,
+          trials: r.trials,
+          trialResults: r.trialResults,
+          assumptions: r.assumptions,
+          aiAnalysis: r.aiAnalysis,
         },
         revision: {
           id: revId,
@@ -317,7 +430,7 @@ export class MigrationService {
 
         await this.db.settings.put({
           id: 'app_settings',
-          schemaVersion: 1,
+          schemaVersion: 2,
           cloudPrivacyConsent: Boolean(workspace.cloudPrivacyConsent),
           legacyMigratedAt: isInitialMigration ? now : undefined,
           updatedAt: now,
