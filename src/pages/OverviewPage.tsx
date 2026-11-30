@@ -14,7 +14,7 @@ export const OverviewPage: React.FC = () => {
   const [isNewRunOpen, setIsNewRunOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [selectedProtoId, setSelectedProtoId] = useState(state.protocols[0]?.id || 'P-001');
-  const [showLegacyRuns, setShowLegacyRuns] = useState(true);
+  const [showLegacyRuns, setShowLegacyRuns] = useState(false);
 
   // Multidisciplinary catalogue metrics
   const availableExperiments = labCases.length; // 100
@@ -193,10 +193,10 @@ export const OverviewPage: React.FC = () => {
                 </tr>
               ) : (
                 state.runs
-                  .filter((r) => showLegacyRuns || !r.id.startsWith('LT-00'))
+                  .filter((r) => showLegacyRuns || !['LT-001','LT-002'].includes(r.id))
                   .map((r) => {
                     const comp = calculateCompleteness(r.checks);
-                    const isLegacy = r.id.startsWith('LT-00');
+                    const isLegacy = ['LT-001','LT-002'].includes(r.id);
                     return (
                       <tr
                         key={r.id}

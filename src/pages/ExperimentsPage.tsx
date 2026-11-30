@@ -96,7 +96,7 @@ export const ExperimentsPage: React.FC = () => {
       <div className="page-head">
         <div className="page-head-titles">
           <div className="eyebrow">MULTIDISCIPLINARY EXPERIMENT CATALOGUE</div>
-          <h1>Experiment Runs & Catalogue</h1>
+          <h1>Experiment library</h1>
           <p>
             100 multidisciplinary experiment cases across 9 scientific disciplines with deterministic verification,
             editable observations, and local AI-assisted evidence review.
@@ -140,13 +140,12 @@ export const ExperimentsPage: React.FC = () => {
 
       {activeTab === 'catalogue' && (
         <>
-          <div className="callout" style={{ marginBottom: '16px', background: 'var(--paper)', border: '1px solid var(--line)' }}>
-            <strong>Multidisciplinary Synthetic Library:</strong> Exactly 100 standardized cases across 9 scientific
-            disciplines (Physics & Optical Sciences, Chemistry & Analytical Sciences, Mechanical & Thermal Engineering,
-            Signal Processing & Control Systems, Environmental Engineering, Biomedical Engineering & Instrumentation,
-            Metrology & Quality Assurance, Electronics & Electrical Engineering, Materials Science & Characterization).
-            All measurements are synthetic teaching references for integrity verification.
+          <div className="catalog-metrics" aria-label="Catalogue summary">
+            <div><strong>{labCases.length}</strong><span>Experiment cases</span></div>
+            <div><strong>{allDisciplines.length}</strong><span>Scientific disciplines</span></div>
+            <div><strong>{labCases.length * 3}</strong><span>Synthetic trials</span></div>
           </div>
+          <p className="catalog-note">Synthetic teaching data. Reference values and tolerances are illustrative, not certification criteria.</p>
 
           {/* Search, Discipline Filters, and Count */}
           <div className="section" style={{ padding: '16px', marginBottom: '16px' }}>
@@ -155,7 +154,7 @@ export const ExperimentsPage: React.FC = () => {
                 <Search size={16} style={{ color: 'var(--muted)' }} />
                 <input
                   type="text"
-                  placeholder="Search experiments by title, ID, formula, or discipline..."
+                  aria-label="Search experiment catalogue" placeholder="Search experiments, IDs or formulas"
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
@@ -168,12 +167,12 @@ export const ExperimentsPage: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Filter size={15} style={{ color: 'var(--muted)' }} />
                 <select
-                  value={discipline}
+                  aria-label="Filter by discipline" value={discipline}
                   onChange={(e) => handleDisciplineChange(e.target.value)}
-                  style={{ minWidth: '220px' }}
+                  className="catalog-select"
                 >
                   <option value="">All 9 Disciplines ({labCases.length})</option>
-                  {allDisciplines.map((d) => {
+                  {[...allDisciplines].sort().map((d) => {
                     const count = labCases.filter((c) => c.discipline === d).length;
                     return (
                       <option key={d} value={d}>
@@ -205,13 +204,13 @@ export const ExperimentsPage: React.FC = () => {
           {/* Catalogue Table */}
           <div className="section">
             <div className="table-wrap">
-              <table>
+              <table className="catalog-table">
                 <thead>
                   <tr>
                     <th>Experiment</th>
                     <th>Discipline</th>
-                    <th>Calculation Model</th>
-                    <th>Target Reference</th>
+                    <th>Calculation</th>
+                    <th>Synthetic reference</th>
                     <th>Evidence Review Focus</th>
                     <th style={{ width: '80px' }}>Action</th>
                   </tr>
@@ -233,19 +232,16 @@ export const ExperimentsPage: React.FC = () => {
                         <td>
                           <Tag variant="default">{c.discipline}</Tag>
                         </td>
-                        <td className="mono small">{c.formula}</td>
-                        <td className="mono small">
-                          {c.target} {c.unit} (±{c.tolerance}
-                          {c.toleranceKind === 'percent' ? '%' : ' ' + c.unit})
-                        </td>
+                        <td className="catalog-formula">{c.formula}</td>
+                        <td className="catalog-reference"><strong>{c.target} {c.unit === 'dimensionless' ? '' : c.unit}</strong><span>±{c.tolerance}{c.toleranceKind === 'percent' ? '% relative' : ' ' + (c.unit === 'dimensionless' ? '' : c.unit) + ' absolute'}</span></td>
                         <td className="small muted" style={{ maxWidth: '320px' }}>
                           {c.note}
                         </td>
                         <td>
                           <Link
                             to={`/experiments/${c.id}`}
-                            className="btn ghost"
-                            style={{ fontSize: '11px', padding: '3px 8px' }}
+                            className="btn ghost catalog-open"
+                            aria-label={'Open ' + c.title}
                             onClick={(e) => e.stopPropagation()}
                           >
                             Open
@@ -331,7 +327,7 @@ export const ExperimentsPage: React.FC = () => {
                   ) : (
                     filteredRuns.map((r) => {
                       const comp = calculateCompleteness(r.checks);
-                      const isLegacy = r.id.startsWith('LT-00');
+                      const isLegacy = ['LT-001','LT-002'].includes(r.id);
                       return (
                         <tr
                           key={r.id}

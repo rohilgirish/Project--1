@@ -1,4 +1,4 @@
-﻿import type { LabCase } from './cases';
+import type { LabCase } from './cases';
 /** Original synthetic review scenarios; related curricula are not the source of measurements. */
 export const advancedCases:LabCase[]=[
   {
@@ -6,10 +6,10 @@ export const advancedCases:LabCase[]=[
     "discipline": "Physics & Optical Sciences",
     "title": "Michelson interferometer wavelength",
     "fields": [
-      "Mirror displacement (Âµm)",
+      "Mirror displacement (\u00b5m)",
       "Fringe count"
     ],
-    "formula": "2000Î”x/N",
+    "formula": "\u03bb = 2000\u0394x / N",
     "unit": "nm",
     "target": 632.8,
     "tolerance": 5,
@@ -28,12 +28,12 @@ export const advancedCases:LabCase[]=[
   {
     "id": "LAB-032",
     "discipline": "Physics & Optical Sciences",
-    "title": "Fabryâ€“PÃ©rot free spectral range",
+    "title": "Fabry\u2013P\u00e9rot free spectral range",
     "fields": [
       "Cavity length (mm)",
       "Refractive index"
     ],
-    "formula": "299.792458/(2nL)",
+    "formula": "FSR = 299.792458 / (2nL)",
     "unit": "GHz",
     "target": 14.9896,
     "tolerance": 5,
@@ -57,7 +57,7 @@ export const advancedCases:LabCase[]=[
       "Center wavelength (nm)",
       "Resolved separation (nm)"
     ],
-    "formula": "Î»/Î”Î»",
+    "formula": "R = \u03bb / \u0394\u03bb",
     "unit": "dimensionless",
     "target": 5000,
     "tolerance": 5,
@@ -76,13 +76,13 @@ export const advancedCases:LabCase[]=[
   {
     "id": "LAB-034",
     "discipline": "Physics & Optical Sciences",
-    "title": "Malus law polarization residual",
+    "title": "Malus\u2019s law polarization residual",
     "fields": [
       "Incident intensity (arb.)",
-      "Analyzer angle (deg)",
+      "Analyzer angle (\u00b0)",
       "Measured intensity (arb.)"
     ],
-    "formula": "Iâˆ’Iâ‚€cosÂ²Î¸",
+    "formula": "Residual = I \u2212 I\u2080 cos\u00b2 \u03b8",
     "unit": "arb.",
     "target": 0,
     "tolerance": 0.05,
@@ -109,7 +109,7 @@ export const advancedCases:LabCase[]=[
       "Stopping potential B (V)",
       "Frequency separation (THz)"
     ],
-    "formula": "1000(VAâˆ’VB)/Î”f",
+    "formula": "Slope = 1000(VA \u2212 VB) / \u0394f",
     "unit": "mV/THz",
     "target": 4.1357,
     "tolerance": 5,
@@ -132,10 +132,10 @@ export const advancedCases:LabCase[]=[
     "discipline": "Physics & Optical Sciences",
     "title": "Optical fiber numerical aperture",
     "fields": [
-      "Acceptance half-angle (deg)",
+      "Acceptance half-angle (\u00b0)",
       "Ambient index"
     ],
-    "formula": "n sinÎ¸",
+    "formula": "NA = n sin \u03b8",
     "unit": "dimensionless",
     "target": 0.5,
     "tolerance": 5,
@@ -159,7 +159,7 @@ export const advancedCases:LabCase[]=[
       "Path length (m)",
       "Travel time (ns)"
     ],
-    "formula": "10â¹L/t",
+    "formula": "c = 10\u2079L / t",
     "unit": "m/s",
     "target": 299792458,
     "tolerance": 5,
@@ -184,7 +184,7 @@ export const advancedCases:LabCase[]=[
       "Near radius (mm)",
       "Separation (m)"
     ],
-    "formula": "(râ‚‚âˆ’râ‚)/L",
+    "formula": "\u03b8 = (r\u2082 \u2212 r\u2081) / L",
     "unit": "mrad",
     "target": 1,
     "tolerance": 5,
@@ -211,7 +211,7 @@ export const advancedCases:LabCase[]=[
       "Peak 2 amplitude (mm)",
       "Cycle separation"
     ],
-    "formula": "ln(Aâ‚/Aâ‚‚)/N",
+    "formula": "\u03b4 = ln(A\u2081 / A\u2082) / N",
     "unit": "dimensionless",
     "target": 0.2,
     "tolerance": 5,
@@ -234,10 +234,10 @@ export const advancedCases:LabCase[]=[
     "discipline": "Physics & Optical Sciences",
     "title": "Ultrasonic pulse-echo distance",
     "fields": [
-      "Echo time (Âµs)",
+      "Echo time (\u00b5s)",
       "Sound speed (m/s)"
     ],
-    "formula": "ct/2000",
+    "formula": "d = ct / 2000",
     "unit": "mm",
     "target": 50,
     "tolerance": 5,
@@ -258,12 +258,12 @@ export const advancedCases:LabCase[]=[
     "discipline": "Mechanical & Thermal Engineering",
     "title": "Reynolds number in pipe flow",
     "fields": [
-      "Density (kg/mÂ³)",
+      "Density (kg/m\u00b3)",
       "Velocity (m/s)",
       "Diameter (m)",
-      "Viscosity (PaÂ·s)"
+      "Viscosity (Pa\u00b7s)"
     ],
-    "formula": "ÏvD/Î¼",
+    "formula": "Re = \u03c1vD / \u03bc",
     "unit": "dimensionless",
     "target": 2000,
     "tolerance": 5,
@@ -290,10 +290,10 @@ export const advancedCases:LabCase[]=[
     "fields": [
       "Pressure drop (Pa)",
       "Diameter (m)",
-      "Density (kg/mÂ³)",
+      "Density (kg/m\u00b3)",
       "Velocity (m/s)"
     ],
-    "formula": "2Î”pD/(ÏvÂ²L), L=1 m",
+    "formula": "f = 2\u0394pD / (\u03c1v\u00b2L), L = 1 m",
     "unit": "dimensionless",
     "target": 0.04,
     "tolerance": 5,
@@ -321,7 +321,7 @@ export const advancedCases:LabCase[]=[
       "Measured flow (L/s)",
       "Ideal flow (L/s)"
     ],
-    "formula": "Qactual/Qideal",
+    "formula": "Cd = Qactual / Qideal",
     "unit": "dimensionless",
     "target": 0.8,
     "tolerance": 5,
@@ -346,7 +346,7 @@ export const advancedCases:LabCase[]=[
       "Head (m)",
       "Shaft input (W)"
     ],
-    "formula": "100ÏgQH/P, water Ï=1000",
+    "formula": "\u03b7 (%) = 100 \u00d7 9.81QH / P",
     "unit": "%",
     "target": 49.05,
     "tolerance": 5,
@@ -356,7 +356,7 @@ export const advancedCases:LabCase[]=[
       10,
       1000
     ],
-    "note": "Distinguish shaft input from electrical input and verify flow units.",
+    "note": "Water density assumed 1000 kg/m\u00b3, g = 9.81 m/s\u00b2 and flow entered in L/s. Distinguish shaft power from electrical input.",
     "source": "https://new.vlab.co.in/mechanical-engineering",
     "anomaly": [
       7.5,
@@ -370,11 +370,11 @@ export const advancedCases:LabCase[]=[
     "title": "Heat exchanger energy imbalance",
     "fields": [
       "Hot mass flow (kg/s)",
-      "Hot Î”T (K)",
+      "Hot \u0394T (K)",
       "Cold mass flow (kg/s)",
-      "Cold Î”T (K)"
+      "Cold \u0394T (K)"
     ],
-    "formula": "4184(mhÎ”Thâˆ’mcÎ”Tc)",
+    "formula": "\u0394Q\u0307 = 4184(mh\u0394Th \u2212 mc\u0394Tc)",
     "unit": "W",
     "target": 0,
     "tolerance": 0.05,
@@ -385,7 +385,7 @@ export const advancedCases:LabCase[]=[
       0.2,
       5
     ],
-    "note": "Water on both sides at steady state; match channel labels and heat-loss assumptions.",
+    "note": "Water on both sides, constant cp = 4184 J/(kg\u00b7K) and steady state assumed. Verify sensor labels and heat-loss assumptions. The 0.05 W tolerance is an illustrative synthetic target, not a practical universal instrument specification.",
     "source": "https://new.vlab.co.in/mechanical-engineering",
     "anomaly": [
       0.15000000000000002,
@@ -401,11 +401,11 @@ export const advancedCases:LabCase[]=[
     "fields": [
       "Heat rate (W)",
       "Thickness (m)",
-      "Area (mÂ²)",
+      "Area (m\u00b2)",
       "Temperature drop (K)"
     ],
-    "formula": "QL/(AÎ”T)",
-    "unit": "W/(m K)",
+    "formula": "k = QL / (A\u0394T)",
+    "unit": "W/(m\u00b7K)",
     "target": 0.5,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -430,11 +430,11 @@ export const advancedCases:LabCase[]=[
     "title": "Convection heat-transfer coefficient",
     "fields": [
       "Heat rate (W)",
-      "Area (mÂ²)",
-      "Surfaceâ€“fluid Î”T (K)"
+      "Area (m\u00b2)",
+      "Surface\u2013fluid \u0394T (K)"
     ],
-    "formula": "Q/(AÎ”T)",
-    "unit": "W/(mÂ² K)",
+    "formula": "h = Q / (A\u0394T)",
+    "unit": "W/(m\u00b2\u00b7K)",
     "target": 25,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -456,12 +456,12 @@ export const advancedCases:LabCase[]=[
     "discipline": "Mechanical & Thermal Engineering",
     "title": "Torsion shear modulus",
     "fields": [
-      "Torque (NÂ·m)",
+      "Torque (N\u00b7m)",
       "Gauge length (m)",
-      "Polar moment (mmâ´)",
+      "Polar moment (mm\u2074)",
       "Twist (rad)"
     ],
-    "formula": "1000TL/(JÎ¸)",
+    "formula": "G = 1000TL / (J\u03b8)",
     "unit": "GPa",
     "target": 80,
     "tolerance": 5,
@@ -489,7 +489,7 @@ export const advancedCases:LabCase[]=[
       "Applied force (N)",
       "Tip deflection (mm)"
     ],
-    "formula": "1000F/Î´",
+    "formula": "k = 1000F / \u03b4",
     "unit": "N/m",
     "target": 20000,
     "tolerance": 5,
@@ -510,10 +510,10 @@ export const advancedCases:LabCase[]=[
     "discipline": "Mechanical & Thermal Engineering",
     "title": "Rotational shaft power",
     "fields": [
-      "Torque (NÂ·m)",
+      "Torque (N\u00b7m)",
       "Speed (rpm)"
     ],
-    "formula": "2Ï€TN/60",
+    "formula": "P = 2\u03c0TN / 60",
     "unit": "W",
     "target": 314.159,
     "tolerance": 5,
@@ -537,7 +537,7 @@ export const advancedCases:LabCase[]=[
       "Full-scale span (V)",
       "Resolution (bits)"
     ],
-    "formula": "1000VFS/2á´º",
+    "formula": "\u0394V = 1000VFS / 2\u1d3a",
     "unit": "mV",
     "target": 1.220703,
     "tolerance": 5,
@@ -561,7 +561,7 @@ export const advancedCases:LabCase[]=[
       "Sample rate (Hz)",
       "Highest signal frequency (Hz)"
     ],
-    "formula": "fsâˆ’2fmax",
+    "formula": "Margin = fs \u2212 2fmax",
     "unit": "Hz",
     "target": 200,
     "tolerance": 5,
@@ -585,7 +585,7 @@ export const advancedCases:LabCase[]=[
       "Sample rate (Hz)",
       "FFT length"
     ],
-    "formula": "fs/N",
+    "formula": "\u0394f = fs / N",
     "unit": "Hz",
     "target": 10,
     "tolerance": 5,
@@ -609,7 +609,7 @@ export const advancedCases:LabCase[]=[
       "Signal RMS (V)",
       "Noise RMS (V)"
     ],
-    "formula": "20logâ‚â‚€(Vs/Vn)",
+    "formula": "SNR = 20 log\u2081\u2080(Vs / Vn)",
     "unit": "dB",
     "target": 20,
     "tolerance": 5,
@@ -633,7 +633,7 @@ export const advancedCases:LabCase[]=[
       "Input RMS (V)",
       "Output RMS (V)"
     ],
-    "formula": "20logâ‚â‚€(Vin/Vout)",
+    "formula": "Attenuation = 20 log\u2081\u2080(Vin / Vout)",
     "unit": "dB",
     "target": 20,
     "tolerance": 5,
@@ -658,7 +658,7 @@ export const advancedCases:LabCase[]=[
       "Final response",
       "Initial response"
     ],
-    "formula": "100(peakâˆ’final)/(finalâˆ’initial)",
+    "formula": "Overshoot (%) = 100(peak \u2212 final) / (final \u2212 initial)",
     "unit": "%",
     "target": 20,
     "tolerance": 5,
@@ -684,7 +684,7 @@ export const advancedCases:LabCase[]=[
       "Time to reading (s)",
       "Response fraction"
     ],
-    "formula": "âˆ’t/ln(1âˆ’fraction)",
+    "formula": "\u03c4 = \u2212t / ln(1 \u2212 fraction)",
     "unit": "s",
     "target": 2,
     "tolerance": 5,
@@ -708,7 +708,7 @@ export const advancedCases:LabCase[]=[
       "Commanded position (mm)",
       "Settled position (mm)"
     ],
-    "formula": "100(commandâˆ’settled)/command",
+    "formula": "Error (%) = 100(command \u2212 settled) / command",
     "unit": "%",
     "target": 2,
     "tolerance": 5,
@@ -732,8 +732,8 @@ export const advancedCases:LabCase[]=[
       "Time delay (ms)",
       "Frequency (Hz)"
     ],
-    "formula": "0.36Î”tf",
-    "unit": "deg",
+    "formula": "\u03c6 = 0.36\u0394tf",
+    "unit": "\u00b0",
     "target": 36,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -756,7 +756,7 @@ export const advancedCases:LabCase[]=[
       "Differential gain",
       "Common-mode gain"
     ],
-    "formula": "20logâ‚â‚€(Ad/Acm)",
+    "formula": "CMRR = 20 log\u2081\u2080(Ad / Acm)",
     "unit": "dB",
     "target": 60,
     "tolerance": 5,
@@ -781,7 +781,7 @@ export const advancedCases:LabCase[]=[
       "Calibration slope (V/NTU)",
       "Intercept (V)"
     ],
-    "formula": "(Vâˆ’b)/m",
+    "formula": "Turbidity = (V \u2212 b) / m",
     "unit": "NTU",
     "target": 10,
     "tolerance": 5,
@@ -808,7 +808,7 @@ export const advancedCases:LabCase[]=[
       "Blank filter mass (mg)",
       "Sample volume (mL)"
     ],
-    "formula": "1000(mâ‚‚âˆ’mâ‚)/V",
+    "formula": "TSS = 1000(m\u2082 \u2212 m\u2081) / V",
     "unit": "mg/L",
     "target": 40,
     "tolerance": 5,
@@ -829,13 +829,13 @@ export const advancedCases:LabCase[]=[
   {
     "id": "LAB-063",
     "discipline": "Environmental Engineering",
-    "title": "Dissolved oxygen depletion",
+    "title": "Dilution-corrected dissolved oxygen depletion",
     "fields": [
       "Initial DO (mg/L)",
       "Final DO (mg/L)",
       "Sample fraction"
     ],
-    "formula": "(DOâ‚€âˆ’DOt)/fraction",
+    "formula": "DO depletion = (DO\u2080 \u2212 DOt) / fraction",
     "unit": "mg/L",
     "target": 20,
     "tolerance": 5,
@@ -845,7 +845,7 @@ export const advancedCases:LabCase[]=[
       4,
       0.2
     ],
-    "note": "Simplified unseeded scenario; verify blank and incubation records.",
+    "note": "Simplified unseeded dilution calculation; verify blank correction and incubation records. This is not a complete standardized BOD determination.",
     "source": "https://www.amrita.edu/course/experimental-learning-environmental-engineering/",
     "anomaly": [
       12,
@@ -858,12 +858,12 @@ export const advancedCases:LabCase[]=[
     "discipline": "Environmental Engineering",
     "title": "Water conductivity temperature correction",
     "fields": [
-      "Measured conductivity (ÂµS/cm)",
-      "Temperature (Â°C)",
-      "Coefficient (/Â°C)"
+      "Measured conductivity (\u00b5S/cm)",
+      "Temperature (\u00b0C)",
+      "Temperature coefficient (\u00b0C\u207b\u00b9)"
     ],
-    "formula": "Îº/[1+Î±(Tâˆ’25)]",
-    "unit": "ÂµS/cm",
+    "formula": "\u03ba\u2082\u2085 = \u03ba / [1 + \u03b1(T \u2212 25)]",
+    "unit": "\u00b5S/cm",
     "target": 500,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -872,7 +872,7 @@ export const advancedCases:LabCase[]=[
       30,
       0.02
     ],
-    "note": "Linear near 25Â°C; check if instrument already compensates.",
+    "note": "Linear near 25\u00b0C; check if instrument already compensates.",
     "source": "https://www.amrita.edu/course/experimental-learning-environmental-engineering/",
     "anomaly": [
       825,
@@ -890,7 +890,7 @@ export const advancedCases:LabCase[]=[
       "pH A",
       "pH B"
     ],
-    "formula": "(EAâˆ’EB)/(pHAâˆ’pHB)",
+    "formula": "Slope = (EA \u2212 EB) / (pHA \u2212 pHB)",
     "unit": "mV/pH",
     "target": -59.16,
     "tolerance": 5,
@@ -918,7 +918,7 @@ export const advancedCases:LabCase[]=[
       "Recovered mass (mg)",
       "Reference mass (mg)"
     ],
-    "formula": "100mrec/mref",
+    "formula": "Recovery (%) = 100mrec / mref",
     "unit": "%",
     "target": 80,
     "tolerance": 5,
@@ -942,7 +942,7 @@ export const advancedCases:LabCase[]=[
       "Influent concentration (mg/L)",
       "Effluent concentration (mg/L)"
     ],
-    "formula": "100(Cinâˆ’Cout)/Cin",
+    "formula": "Removal (%) = 100(Cin \u2212 Cout) / Cin",
     "unit": "%",
     "target": 75,
     "tolerance": 5,
@@ -966,7 +966,7 @@ export const advancedCases:LabCase[]=[
       "Settling distance (cm)",
       "Elapsed time (s)"
     ],
-    "formula": "10L/t",
+    "formula": "v = 10L / t",
     "unit": "mm/s",
     "target": 2,
     "tolerance": 5,
@@ -989,10 +989,10 @@ export const advancedCases:LabCase[]=[
     "fields": [
       "Loaded mass (mg)",
       "Blank mass (mg)",
-      "Air volume (mÂ³)"
+      "Air volume (m\u00b3)"
     ],
-    "formula": "1000(mâ‚‚âˆ’mâ‚)/V",
-    "unit": "Âµg/mÂ³",
+    "formula": "C = 1000(m\u2082 \u2212 m\u2081) / V",
+    "unit": "\u00b5g/m\u00b3",
     "target": 25,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -1015,9 +1015,9 @@ export const advancedCases:LabCase[]=[
     "title": "Rain gauge catch-volume consistency",
     "fields": [
       "Collected volume (mL)",
-      "Collector area (cmÂ²)"
+      "Collector area (cm\u00b2)"
     ],
-    "formula": "10V/A",
+    "formula": "h = 10V / A",
     "unit": "mm",
     "target": 12,
     "tolerance": 5,
@@ -1041,7 +1041,7 @@ export const advancedCases:LabCase[]=[
       "Analyte travel (cm)",
       "Solvent front (cm)"
     ],
-    "formula": "dspot/dfront",
+    "formula": "Rf = dspot / dfront",
     "unit": "dimensionless",
     "target": 0.6,
     "tolerance": 5,
@@ -1067,7 +1067,7 @@ export const advancedCases:LabCase[]=[
       "Baseline width A (min)",
       "Baseline width B (min)"
     ],
-    "formula": "2(tBâˆ’tA)/(wA+wB)",
+    "formula": "Rs = 2(tB \u2212 tA) / (wA + wB)",
     "unit": "dimensionless",
     "target": 1.5,
     "tolerance": 5,
@@ -1096,7 +1096,7 @@ export const advancedCases:LabCase[]=[
       "Spiked signal",
       "Added concentration (mg/L)"
     ],
-    "formula": "Sâ‚€Cadd/(Sspâˆ’Sâ‚€)",
+    "formula": "C = S\u2080Cadd / (Ssp \u2212 S\u2080)",
     "unit": "mg/L",
     "target": 10,
     "tolerance": 5,
@@ -1106,7 +1106,7 @@ export const advancedCases:LabCase[]=[
       0.4,
       10
     ],
-    "note": "Equal final volumes and linear blank-corrected response assumed.",
+    "note": "Assumes equal final volumes, linear response and blank correction. Added concentration refers to the final spiked solution.",
     "source": "https://vlab.amrita.edu/index.php?sub=3",
     "anomaly": [
       0.30000000000000004,
@@ -1123,7 +1123,7 @@ export const advancedCases:LabCase[]=[
       "Slope (signal per mg/L)",
       "Intercept"
     ],
-    "formula": "(yâˆ’b)/m",
+    "formula": "C = (y \u2212 b) / m",
     "unit": "mg/L",
     "target": 20,
     "tolerance": 5,
@@ -1144,12 +1144,12 @@ export const advancedCases:LabCase[]=[
   {
     "id": "LAB-075",
     "discipline": "Chemistry & Analytical Sciences",
-    "title": "Spectral transmittance absorbance",
+    "title": "Absorbance from spectral transmittance",
     "fields": [
       "Incident intensity",
       "Transmitted intensity"
     ],
-    "formula": "logâ‚â‚€(Iâ‚€/I)",
+    "formula": "A = log\u2081\u2080(I\u2080 / I)",
     "unit": "AU",
     "target": 0.30103,
     "tolerance": 5,
@@ -1170,11 +1170,11 @@ export const advancedCases:LabCase[]=[
     "discipline": "Chemistry & Analytical Sciences",
     "title": "Arrhenius activation energy estimate",
     "fields": [
-      "ln(kâ‚‚/kâ‚)",
+      "ln(k\u2082/k\u2081)",
       "Temperature 1 (K)",
       "Temperature 2 (K)"
     ],
-    "formula": "0.008314 ln(kâ‚‚/kâ‚)/(1/Tâ‚âˆ’1/Tâ‚‚)",
+    "formula": "Ea = 0.008314 ln(k\u2082 / k\u2081) / (1/T\u2081 \u2212 1/T\u2082)",
     "unit": "kJ/mol",
     "target": 49.884,
     "tolerance": 5,
@@ -1200,7 +1200,7 @@ export const advancedCases:LabCase[]=[
       "Phase A concentration (mg/L)",
       "Phase B concentration (mg/L)"
     ],
-    "formula": "CA/CB",
+    "formula": "K = CA / CB",
     "unit": "dimensionless",
     "target": 4,
     "tolerance": 5,
@@ -1225,7 +1225,7 @@ export const advancedCases:LabCase[]=[
       "Original result (mg/L)",
       "Added spike (mg/L)"
     ],
-    "formula": "100(Cspâˆ’Câ‚€)/Cadd",
+    "formula": "Recovery (%) = 100(Csp \u2212 C\u2080) / Cadd",
     "unit": "%",
     "target": 95,
     "tolerance": 5,
@@ -1251,8 +1251,8 @@ export const advancedCases:LabCase[]=[
       "Reference conductivity (mS/cm)",
       "Measured conductance (mS)"
     ],
-    "formula": "Îº/G",
-    "unit": "cmâ»Â¹",
+    "formula": "Kcell = \u03ba / G",
+    "unit": "cm\u207b\u00b9",
     "target": 1,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -1276,8 +1276,8 @@ export const advancedCases:LabCase[]=[
       "Sample volume (mL)",
       "Absolute pH change"
     ],
-    "formula": "n/(VÎ”pH)",
-    "unit": "mol/(LÂ·pH)",
+    "formula": "\u03b2 = n / (V\u0394pH)",
+    "unit": "mol/(L\u00b7pH)",
     "target": 0.05,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -1297,12 +1297,12 @@ export const advancedCases:LabCase[]=[
   {
     "id": "LAB-081",
     "discipline": "Biomedical Engineering & Instrumentation",
-    "title": "Simulated ECG Râ€“R timing",
+    "title": "Simulated ECG heart-rate error",
     "fields": [
-      "Râ€“R interval (ms)",
+      "R\u2013R interval (ms)",
       "Simulator reference rate (bpm)"
     ],
-    "formula": "60000/RRâˆ’reference",
+    "formula": "Rate error = 60000 / RR \u2212 reference",
     "unit": "bpm",
     "target": 0,
     "tolerance": 0.05,
@@ -1311,7 +1311,7 @@ export const advancedCases:LabCase[]=[
       800,
       75
     ],
-    "note": "Synthetic signal only; check peak markers, sampling rate and artifacts.",
+    "note": "Synthetic simulator data only; the reported quantity is the signed difference from the reference heart rate, not a diagnosis.",
     "source": "https://vlab.amrita.edu/?brch=78&sub=3",
     "anomaly": [
       1200,
@@ -1321,12 +1321,12 @@ export const advancedCases:LabCase[]=[
   {
     "id": "LAB-082",
     "discipline": "Biomedical Engineering & Instrumentation",
-    "title": "Simulated ECG electrode gain",
+    "title": "Simulated ECG amplifier gain",
     "fields": [
       "Output amplitude (mV)",
       "Input simulator amplitude (mV)"
     ],
-    "formula": "Vout/Vin",
+    "formula": "Av = Vout / Vin",
     "unit": "V/V",
     "target": 100,
     "tolerance": 5,
@@ -1347,10 +1347,10 @@ export const advancedCases:LabCase[]=[
     "discipline": "Biomedical Engineering & Instrumentation",
     "title": "Simulated EMG noise ratio",
     "fields": [
-      "Signal RMS (ÂµV)",
-      "Baseline RMS (ÂµV)"
+      "Signal RMS (\u00b5V)",
+      "Baseline RMS (\u00b5V)"
     ],
-    "formula": "20logâ‚â‚€(S/N)",
+    "formula": "SNR = 20 log\u2081\u2080(S / N)",
     "unit": "dB",
     "target": 20,
     "tolerance": 5,
@@ -1374,7 +1374,7 @@ export const advancedCases:LabCase[]=[
       "Peak separation (samples)",
       "Sampling frequency (Hz)"
     ],
-    "formula": "1000N/fs",
+    "formula": "T = 1000N / fs",
     "unit": "ms",
     "target": 800,
     "tolerance": 5,
@@ -1395,11 +1395,11 @@ export const advancedCases:LabCase[]=[
     "discipline": "Biomedical Engineering & Instrumentation",
     "title": "Microscopy scale calibration",
     "fields": [
-      "Reference object length (Âµm)",
+      "Reference object length (\u00b5m)",
       "Image length (pixels)"
     ],
-    "formula": "L/pixels",
-    "unit": "Âµm/pixel",
+    "formula": "Scale = L / pixels",
+    "unit": "\u00b5m/pixel",
     "target": 0.5,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -1420,10 +1420,10 @@ export const advancedCases:LabCase[]=[
     "title": "Microscopy particle area estimate",
     "fields": [
       "Segmented pixels",
-      "Scale (Âµm/pixel)"
+      "Scale (\u00b5m/pixel)"
     ],
-    "formula": "NsÂ²",
-    "unit": "ÂµmÂ²",
+    "formula": "Area = Ns\u00b2",
+    "unit": "\u00b5m\u00b2",
     "target": 100,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -1448,7 +1448,7 @@ export const advancedCases:LabCase[]=[
       "Km (mM)",
       "Recorded rate (arb./s)"
     ],
-    "formula": "vâˆ’Vmax[S]/(Km+[S])",
+    "formula": "Residual = v \u2212 Vmax[S] / (Km + [S])",
     "unit": "arb./s",
     "target": 0,
     "tolerance": 0.05,
@@ -1459,7 +1459,7 @@ export const advancedCases:LabCase[]=[
       3,
       4
     ],
-    "note": "Synthetic Michaelisâ€“Menten dataset; check initial-rate and model conditions.",
+    "note": "Synthetic Michaelis\u2013Menten residual: measured initial rate minus predicted rate. Verify model conditions and data labels.",
     "source": "https://vlab.amrita.edu/?brch=78&sub=3",
     "anomaly": [
       3,
@@ -1476,7 +1476,7 @@ export const advancedCases:LabCase[]=[
       "Assay result (mg/mL)",
       "Dilution factor"
     ],
-    "formula": "CmeasÃ—D",
+    "formula": "C = Cmeas \u00d7 D",
     "unit": "mg/mL",
     "target": 2,
     "tolerance": 5,
@@ -1500,7 +1500,7 @@ export const advancedCases:LabCase[]=[
       "Output change (mV)",
       "Reference pressure change (kPa)"
     ],
-    "formula": "Î”V/Î”P",
+    "formula": "Sensitivity = \u0394V / \u0394P",
     "unit": "mV/kPa",
     "target": 5,
     "tolerance": 5,
@@ -1519,14 +1519,14 @@ export const advancedCases:LabCase[]=[
   {
     "id": "LAB-090",
     "discipline": "Biomedical Engineering & Instrumentation",
-    "title": "Synthetic image segmentation overlap",
+    "title": "Synthetic image segmentation Dice score",
     "fields": [
       "Intersection pixels",
       "Predicted area (pixels)",
       "Reference area (pixels)"
     ],
-    "formula": "2I/(A+B)",
-    "unit": "Dice",
+    "formula": "Dice = 2I / (A + B)",
+    "unit": "dimensionless",
     "target": 0.8,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -1551,7 +1551,7 @@ export const advancedCases:LabCase[]=[
       "Mean indicated value (mm)",
       "Reference standard (mm)"
     ],
-    "formula": "meanâˆ’reference",
+    "formula": "Bias = mean \u2212 reference",
     "unit": "mm",
     "target": 0,
     "tolerance": 0.05,
@@ -1577,7 +1577,7 @@ export const advancedCases:LabCase[]=[
       "Reference high (kPa)",
       "Reference low (kPa)"
     ],
-    "formula": "(Vhâˆ’Vl)/(Phâˆ’Pl)",
+    "formula": "Sensitivity = (Vh \u2212 Vl) / (Ph \u2212 Pl)",
     "unit": "V/kPa",
     "target": 0.04,
     "tolerance": 5,
@@ -1606,7 +1606,7 @@ export const advancedCases:LabCase[]=[
       "Descending reading",
       "Full-scale span"
     ],
-    "formula": "100abs(upâˆ’down)/span",
+    "formula": "Hysteresis (%) = 100 |up \u2212 down| / span",
     "unit": "% FS",
     "target": 1,
     "tolerance": 5,
@@ -1627,13 +1627,13 @@ export const advancedCases:LabCase[]=[
   {
     "id": "LAB-094",
     "discipline": "Metrology & Quality Assurance",
-    "title": "Repeatability standard deviation",
+    "title": "Three-reading sample standard deviation",
     "fields": [
       "Reading A (mm)",
       "Reading B (mm)",
       "Reading C (mm)"
     ],
-    "formula": "âˆš(Î£(xâˆ’mean)Â²/2)",
+    "formula": "s = \u221a[\u03a3(x \u2212 mean)\u00b2 / 2]",
     "unit": "mm",
     "target": 0.1,
     "tolerance": 5,
@@ -1643,7 +1643,7 @@ export const advancedCases:LabCase[]=[
       10,
       9.9
     ],
-    "note": "Three synthetic repeats; not inter-lab reproducibility.",
+    "note": "Sample standard deviation of exactly three synthetic repeated readings (n \u2212 1 = 2); not inter-laboratory reproducibility.",
     "source": "https://www.itl.nist.gov/div898/handbook/mpc/mpc_d.htm",
     "anomaly": [
       15.149999999999999,
@@ -1660,7 +1660,7 @@ export const advancedCases:LabCase[]=[
       "Independent component B (mm)",
       "Independent component C (mm)"
     ],
-    "formula": "âˆš(uAÂ²+uBÂ²+uCÂ²)",
+    "formula": "uc = \u221a(uA\u00b2 + uB\u00b2 + uC\u00b2)",
     "unit": "mm",
     "target": 0.05,
     "tolerance": 5,
@@ -1686,7 +1686,7 @@ export const advancedCases:LabCase[]=[
       "Standard uncertainty (mm)",
       "Coverage factor"
     ],
-    "formula": "k uc",
+    "formula": "U = k \u00d7 uc",
     "unit": "mm",
     "target": 0.1,
     "tolerance": 5,
@@ -1711,7 +1711,7 @@ export const advancedCases:LabCase[]=[
       "Reference reading (mm)",
       "Fitted bias (mm)"
     ],
-    "formula": "indicatedâˆ’referenceâˆ’bias",
+    "formula": "Residual = indicated \u2212 reference \u2212 bias",
     "unit": "mm",
     "target": 0,
     "tolerance": 0.05,
@@ -1737,7 +1737,7 @@ export const advancedCases:LabCase[]=[
       "Measured value (g)",
       "Reference value (g)"
     ],
-    "formula": "100(measuredâˆ’reference)/reference",
+    "formula": "Error (%) = 100(measured \u2212 reference) / reference",
     "unit": "%",
     "target": 1,
     "tolerance": 5,
@@ -1762,7 +1762,7 @@ export const advancedCases:LabCase[]=[
       "Historical mean",
       "Historical standard deviation"
     ],
-    "formula": "(xâˆ’mean)/s",
+    "formula": "z = (x \u2212 mean) / s",
     "unit": "dimensionless",
     "target": 1,
     "tolerance": 5,
@@ -1772,7 +1772,7 @@ export const advancedCases:LabCase[]=[
       100,
       1
     ],
-    "note": "Baseline must be independent of the current point.",
+    "note": "The reference target is a synthetic example, not a control limit. Historical mean and standard deviation must be established independently.",
     "source": "https://www.itl.nist.gov/div898/handbook/mpc/mpc_d.htm",
     "anomaly": [
       151.5,
@@ -1790,7 +1790,7 @@ export const advancedCases:LabCase[]=[
       "Expanded uncertainty A (mm)",
       "Expanded uncertainty B (mm)"
     ],
-    "formula": "(Aâˆ’B)/âˆš(UAÂ²+UBÂ²)",
+    "formula": "En = (A \u2212 B) / \u221a(UA\u00b2 + UB\u00b2)",
     "unit": "dimensionless",
     "target": 0.6,
     "tolerance": 5,
@@ -1801,7 +1801,7 @@ export const advancedCases:LabCase[]=[
       0.03,
       0.04
     ],
-    "note": "Assumes independent compatible uncertainties; check shared reference correlation.",
+    "note": "Synthetic normalized error target, not an acceptance criterion. Check compatible expanded uncertainty and shared-reference correlations.",
     "source": "https://www.itl.nist.gov/div898/handbook/mpc/mpc_d.htm",
     "anomaly": [
       15.044999999999998,

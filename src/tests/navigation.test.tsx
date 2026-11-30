@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { WorkspaceProvider } from '../state/WorkspaceContext';
 import { OverviewPage } from '../pages/OverviewPage';
@@ -21,6 +21,9 @@ describe('Production Frontend Navigation & Page Rendering', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: /Experimental records/i })).toBeDefined();
     expect(screen.getByText(/Recent experiments/i)).toBeDefined();
+    expect(screen.queryByText('LT-001')).toBeNull();
+    expect(screen.queryByText('LT-002')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Show legacy demo runs/i }));
     expect(screen.getByText('LT-001')).toBeDefined();
     expect(screen.getByText('LT-002')).toBeDefined();
   });
@@ -52,7 +55,7 @@ describe('Production Frontend Navigation & Page Rendering', () => {
       </WorkspaceProvider>
     );
 
-    expect(screen.getByRole('heading', { level: 1, name: /Experiment Runs/i })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: /Experiment library/i })).toBeDefined();
     expect(screen.getByPlaceholderText(/Search experiments/i)).toBeDefined();
     expect(screen.getByRole('button', { name: /New experiment/i })).toBeDefined();
   });

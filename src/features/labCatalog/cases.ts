@@ -1,4 +1,4 @@
-﻿/** Original synthetic data, not observations from the linked institutions. */
+/** Original synthetic data, not observations from the linked institutions. */
 export interface LabCase { id:string; discipline:string; title:string; fields:string[]; formula:string; unit:string; target:number; tolerance:number; toleranceKind:'absolute'|'percent'; baseline:number[]; anomaly?:number[]; note:string; source:string; }
 import { advancedCases, calculateAdvanced } from './advancedCases';
 export const labCases: LabCase[] = [
@@ -10,8 +10,8 @@ export const labCases: LabCase[] = [
       "Length (m)",
       "Period (s)"
     ],
-    "formula": "4Ï€Â²L/TÂ²",
-    "unit": "m/sÂ²",
+    "formula": "g = 4\u03c0\u00b2L / T\u00b2",
+    "unit": "m/s\u00b2",
     "target": 9.81,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -25,12 +25,12 @@ export const labCases: LabCase[] = [
   {
     "id": "LAB-002",
     "discipline": "Physics & Optical Sciences",
-    "title": "Spring stiffness and Hookeâ€™s law",
+    "title": "Spring stiffness and Hooke\u2019s law",
     "fields": [
       "Force (N)",
       "Extension (m)"
     ],
-    "formula": "F/x",
+    "formula": "k = F / x",
     "unit": "N/m",
     "target": 100,
     "tolerance": 5,
@@ -50,7 +50,7 @@ export const labCases: LabCase[] = [
       "Object distance (cm)",
       "Image distance (cm)"
     ],
-    "formula": "uv/(u+v)",
+    "formula": "f = uv / (u + v)",
     "unit": "cm",
     "target": 10,
     "tolerance": 5,
@@ -67,11 +67,11 @@ export const labCases: LabCase[] = [
     "discipline": "Physics & Optical Sciences",
     "title": "Diffraction grating wavelength",
     "fields": [
-      "Grating spacing (Âµm)",
-      "Angle (degrees)",
+      "Grating spacing (\u00b5m)",
+      "Diffraction angle (\u00b0)",
       "Order"
     ],
-    "formula": "1000d sinÎ¸/m",
+    "formula": "\u03bb = 1000d sin \u03b8 / m",
     "unit": "nm",
     "target": 500,
     "tolerance": 5,
@@ -81,19 +81,19 @@ export const labCases: LabCase[] = [
       14.4775,
       1
     ],
-    "note": "Image label says second-order peak while the table records first order.",
+    "note": "Diffraction order and grating spacing must match the image and table; the angle is measured from the grating normal.",
     "source": "https://kirkmcd.princeton.edu/examples/"
   },
   {
     "id": "LAB-005",
     "discipline": "Physics & Optical Sciences",
-    "title": "Snellâ€™s law refractive index",
+    "title": "Snell\u2019s law refractive index",
     "fields": [
-      "Incidence angle (degrees)",
-      "Refraction angle (degrees)"
+      "Incidence angle (\u00b0)",
+      "Refraction angle (\u00b0)"
     ],
-    "formula": "sin i/sin r",
-    "unit": "",
+    "formula": "n = sin i / sin r",
+    "unit": "dimensionless",
     "target": 1.5,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -112,7 +112,7 @@ export const labCases: LabCase[] = [
       "Frequency (Hz)",
       "Wavelength (m)"
     ],
-    "formula": "fÎ»",
+    "formula": "v = f\u03bb",
     "unit": "m/s",
     "target": 60,
     "tolerance": 5,
@@ -133,8 +133,8 @@ export const labCases: LabCase[] = [
       "Extension (mm)",
       "Temperature change (K)"
     ],
-    "formula": "1000Î”L/(LÎ”T)",
-    "unit": "Âµm/(m K)",
+    "formula": "\u03b1 = 1000\u0394L / (L\u0394T)",
+    "unit": "\u00b5m/(m\u00b7K)",
     "target": 23,
     "tolerance": 8,
     "toleranceKind": "percent",
@@ -155,8 +155,8 @@ export const labCases: LabCase[] = [
       "Initial volume (mL)",
       "Final volume (mL)"
     ],
-    "formula": "m/(Vâ‚‚âˆ’Vâ‚)",
-    "unit": "g/cmÂ³",
+    "formula": "\u03c1 = m / (V\u2082 \u2212 V\u2081)",
+    "unit": "g/cm\u00b3",
     "target": 2.7,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -177,7 +177,7 @@ export const labCases: LabCase[] = [
       "Voltage at t (V)",
       "Elapsed time (ms)"
     ],
-    "formula": "âˆ’t/ln(V/Vâ‚€)",
+    "formula": "\u03c4 = \u2212t / ln(V / V\u2080)",
     "unit": "ms",
     "target": 10,
     "tolerance": 10,
@@ -199,7 +199,7 @@ export const labCases: LabCase[] = [
       "Outgoing branch A (mA)",
       "Outgoing branch B (mA)"
     ],
-    "formula": "Iinâˆ’Iâ‚âˆ’Iâ‚‚",
+    "formula": "Residual = Iin \u2212 I\u2081 \u2212 I\u2082",
     "unit": "mA",
     "target": 0,
     "tolerance": 0.2,
@@ -221,7 +221,7 @@ export const labCases: LabCase[] = [
       "Drop A (V)",
       "Drop B (V)"
     ],
-    "formula": "Vsâˆ’Vâ‚âˆ’Vâ‚‚",
+    "formula": "Residual = Vs \u2212 V\u2081 \u2212 V\u2082",
     "unit": "V",
     "target": 0,
     "tolerance": 0.1,
@@ -239,12 +239,12 @@ export const labCases: LabCase[] = [
     "discipline": "Electronics & Electrical Engineering",
     "title": "Wheatstone bridge resistance",
     "fields": [
-      "Ratio arm A (Î©)",
-      "Ratio arm B (Î©)",
-      "Reference arm (Î©)"
+      "Ratio arm A (\u03a9)",
+      "Ratio arm B (\u03a9)",
+      "Reference arm (\u03a9)"
     ],
-    "formula": "Râ‚‚Râ‚ƒ/Râ‚",
-    "unit": "Î©",
+    "formula": "Rx = R\u2082R\u2083 / R\u2081",
+    "unit": "\u03a9",
     "target": 220,
     "tolerance": 5,
     "toleranceKind": "percent",
@@ -253,7 +253,7 @@ export const labCases: LabCase[] = [
       200,
       110
     ],
-    "note": "Arm labels in the bench photo differ from the documented bridge diagram.",
+    "note": "Assume the bridge is balanced with Rx = R\u2082R\u2083/R\u2081. Confirm arm labels and topology in the circuit diagram.",
     "source": "https://www.iitr.ac.in/Departments/Physics%20Department/Academics/Teaching%20Laboratories.html"
   },
   {
@@ -264,7 +264,7 @@ export const labCases: LabCase[] = [
       "Input voltage (V)",
       "Output voltage (V)"
     ],
-    "formula": "Vout/Vin",
+    "formula": "Av = Vout / Vin",
     "unit": "V/V",
     "target": 11,
     "tolerance": 5,
@@ -281,11 +281,11 @@ export const labCases: LabCase[] = [
     "discipline": "Electronics & Electrical Engineering",
     "title": "BJT current gain",
     "fields": [
-      "Base current (ÂµA)",
+      "Base current (\u00b5A)",
       "Collector current (mA)"
     ],
-    "formula": "1000Ic/Ib",
-    "unit": "",
+    "formula": "\u03b2 = 1000Ic / Ib",
+    "unit": "dimensionless",
     "target": 100,
     "tolerance": 15,
     "toleranceKind": "percent",
@@ -304,8 +304,8 @@ export const labCases: LabCase[] = [
       "AC ripple RMS (V)",
       "DC component (V)"
     ],
-    "formula": "Vripple/Vdc",
-    "unit": "",
+    "formula": "r = Vripple,rms / Vdc",
+    "unit": "dimensionless",
     "target": 0.1,
     "tolerance": 15,
     "toleranceKind": "percent",
@@ -321,10 +321,10 @@ export const labCases: LabCase[] = [
     "discipline": "Electronics & Electrical Engineering",
     "title": "Low-pass RC cutoff frequency",
     "fields": [
-      "Resistance (kÎ©)",
+      "Resistance (k\u03a9)",
       "Capacitance (nF)"
     ],
-    "formula": "10â¶/(2Ï€RC)",
+    "formula": "fc = 10\u2076 / (2\u03c0RC)",
     "unit": "Hz",
     "target": 1591.55,
     "tolerance": 10,
@@ -333,19 +333,19 @@ export const labCases: LabCase[] = [
       10,
       10
     ],
-    "note": "Capacitor marking is ambiguous between nF and ÂµF.",
+    "note": "Capacitor marking is ambiguous between nF and \u00b5F.",
     "source": "https://kirkmcd.princeton.edu/examples/"
   },
   {
     "id": "LAB-017",
     "discipline": "Chemistry & Analytical Sciences",
-    "title": "Acidâ€“base titration concentration",
+    "title": "Acid\u2013base titration concentration",
     "fields": [
       "Standard concentration (mol/L)",
       "Titrant volume (mL)",
       "Sample volume (mL)"
     ],
-    "formula": "Cstd Vstd/Vsample (1:1)",
+    "formula": "Csample = Cstd \u00d7 Vstd / Vsample (1:1)",
     "unit": "mol/L",
     "target": 0.1,
     "tolerance": 5,
@@ -355,19 +355,19 @@ export const labCases: LabCase[] = [
       25,
       25
     ],
-    "note": "Initial and final burette readings are not distinguished; review endpoint annotation.",
+    "note": "Assumes a 1:1 reaction and net titrant volume. Confirm initial and final burette readings and endpoint documentation.",
     "source": "https://www.wiche.edu/wp-content/uploads/2019/01/NANSLO_Survey_of_Chemistry_Lab_Manual_2016.pdf"
   },
   {
     "id": "LAB-018",
     "discipline": "Chemistry & Analytical Sciences",
-    "title": "Beerâ€“Lambert concentration",
+    "title": "Beer\u2013Lambert law concentration",
     "fields": [
       "Absorbance",
-      "Extinction coefficient (L/mol/cm)",
+      "Molar absorption coefficient (L/(mol\u00b7cm))",
       "Path length (cm)"
     ],
-    "formula": "A/(Îµl)",
+    "formula": "c = A / (\u03b5l)",
     "unit": "mol/L",
     "target": 0.002,
     "tolerance": 8,
@@ -389,7 +389,7 @@ export const labCases: LabCase[] = [
       "Aliquot (mL)",
       "Final volume (mL)"
     ],
-    "formula": "Câ‚Vâ‚/Vâ‚‚",
+    "formula": "C\u2082 = C\u2081V\u2081 / V\u2082",
     "unit": "mol/L",
     "target": 0.02,
     "tolerance": 5,
@@ -405,13 +405,13 @@ export const labCases: LabCase[] = [
   {
     "id": "LAB-020",
     "discipline": "Chemistry & Analytical Sciences",
-    "title": "Reaction rate from absorbance",
+    "title": "Absorbance change rate",
     "fields": [
       "Initial absorbance",
       "Final absorbance",
       "Elapsed time (s)"
     ],
-    "formula": "(Aâ‚€âˆ’Aâ‚)/t",
+    "formula": "r = (A\u2080 \u2212 A\u2081) / t",
     "unit": "AU/s",
     "target": 0.005,
     "tolerance": 15,
@@ -421,7 +421,7 @@ export const labCases: LabCase[] = [
       0.5,
       60
     ],
-    "note": "Instrument log indicates a delayed start; time zero may not match the first observation.",
+    "note": "This is absorbance change per second, not a molar reaction rate. Check the time origin and optical calibration.",
     "source": "https://www.wiche.edu/wp-content/uploads/2019/01/NANSLO_Survey_of_Chemistry_Lab_Manual_2016.pdf"
   },
   {
@@ -433,8 +433,8 @@ export const labCases: LabCase[] = [
       "Final concentration (mol/L)",
       "Elapsed time (s)"
     ],
-    "formula": "ln(Câ‚€/Ct)/t",
-    "unit": "sâ»Â¹",
+    "formula": "k = ln(C\u2080 / Ct) / t",
+    "unit": "s\u207b\u00b9",
     "target": 0.01,
     "tolerance": 10,
     "toleranceKind": "percent",
@@ -452,10 +452,10 @@ export const labCases: LabCase[] = [
     "title": "Calorimetry energy transfer",
     "fields": [
       "Water mass (g)",
-      "Specific heat (J/g/K)",
+      "Specific heat capacity (J/(g\u00b7K))",
       "Temperature rise (K)"
     ],
-    "formula": "mcÎ”T",
+    "formula": "Q = mc\u0394T",
     "unit": "J",
     "target": 2092,
     "tolerance": 10,
@@ -476,7 +476,7 @@ export const labCases: LabCase[] = [
       "Recovered mass (g)",
       "Initial mass (g)"
     ],
-    "formula": "100mrec/minitial",
+    "formula": "Recovery (%) = 100mrec / minitial",
     "unit": "%",
     "target": 95,
     "tolerance": 5,
@@ -494,9 +494,9 @@ export const labCases: LabCase[] = [
     "title": "Tensile stress",
     "fields": [
       "Force (N)",
-      "Cross-section area (mmÂ²)"
+      "Cross-section area (mm\u00b2)"
     ],
-    "formula": "F/A",
+    "formula": "\u03c3 = F / A",
     "unit": "MPa",
     "target": 200,
     "tolerance": 5,
@@ -511,12 +511,12 @@ export const labCases: LabCase[] = [
   {
     "id": "LAB-025",
     "discipline": "Materials Science & Characterization",
-    "title": "Youngâ€™s modulus from elastic data",
+    "title": "Young\u2019s modulus from elastic data",
     "fields": [
       "Stress (MPa)",
       "Strain (decimal)"
     ],
-    "formula": "Ïƒ/(1000Îµ)",
+    "formula": "E = \u03c3 / (1000\u03b5)",
     "unit": "GPa",
     "target": 200,
     "tolerance": 10,
@@ -537,7 +537,7 @@ export const labCases: LabCase[] = [
       "Diagonal A (mm)",
       "Diagonal B (mm)"
     ],
-    "formula": "1.8544F/((dâ‚+dâ‚‚)/2)Â²",
+    "formula": "HV = 1.8544F / [(d\u2081 + d\u2082)/2]\u00b2",
     "unit": "HV",
     "target": 200,
     "tolerance": 10,
@@ -558,8 +558,8 @@ export const labCases: LabCase[] = [
       "Voltage (mV)",
       "Current (mA)"
     ],
-    "formula": "Ï€V/(ln(2) I)",
-    "unit": "Î©/sq",
+    "formula": "Rs = \u03c0V / [ln(2) I]",
+    "unit": "\u03a9/sq",
     "target": 45.3236,
     "tolerance": 8,
     "toleranceKind": "percent",
@@ -580,8 +580,8 @@ export const labCases: LabCase[] = [
       "Current (mA)",
       "Magnetic field (T)"
     ],
-    "formula": "0.001 Vh t/(IB)",
-    "unit": "mÂ³/C",
+    "formula": "RH = 0.001 Vh t / (IB)",
+    "unit": "m\u00b3/C",
     "target": 0.0001,
     "tolerance": 15,
     "toleranceKind": "percent",
@@ -591,7 +591,7 @@ export const labCases: LabCase[] = [
       10,
       0.5
     ],
-    "note": "Field polarity and zero-offset correction are missing in the log.",
+    "note": "Verify field polarity, current direction and zero-offset correction. Thickness is entered in mm.",
     "source": "https://new.vlab.co.in/physical-sciences/solid-state-physics-virtual-lab-187"
   },
   {
@@ -599,12 +599,12 @@ export const labCases: LabCase[] = [
     "discipline": "Materials Science & Characterization",
     "title": "Strain gauge factor",
     "fields": [
-      "Resistance change (Î©)",
-      "Nominal resistance (Î©)",
+      "Resistance change (\u03a9)",
+      "Nominal resistance (\u03a9)",
       "Strain (decimal)"
     ],
-    "formula": "Î”R/(RÎµ)",
-    "unit": "",
+    "formula": "GF = \u0394R / (R\u03b5)",
+    "unit": "dimensionless",
     "target": 2,
     "tolerance": 10,
     "toleranceKind": "percent",
@@ -621,10 +621,10 @@ export const labCases: LabCase[] = [
     "discipline": "Materials Science & Characterization",
     "title": "Porosity from density",
     "fields": [
-      "Bulk density (g/cmÂ³)",
-      "Solid density (g/cmÂ³)"
+      "Bulk density (g/cm\u00b3)",
+      "Solid density (g/cm\u00b3)"
     ],
-    "formula": "100(1âˆ’Ïbulk/Ïsolid)",
+    "formula": "Porosity (%) = 100(1 \u2212 \u03c1bulk / \u03c1solid)",
     "unit": "%",
     "target": 20,
     "tolerance": 10,
@@ -635,7 +635,8 @@ export const labCases: LabCase[] = [
     ],
     "note": "Bulk volume definition and open versus closed pore assumptions are not recorded.",
     "source": "https://exp.vlab.co.in/shop/order/index?ba=UGh5c2ljYWwgU2NpZW5jZXM%3D"
-  },
+  }
+,
   ...advancedCases
 ];
 
