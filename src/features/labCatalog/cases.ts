@@ -1,5 +1,6 @@
 /** Original synthetic data, not observations from the linked institutions. */
-export interface LabCase { id:string; discipline:string; title:string; fields:string[]; formula:string; unit:string; target:number; tolerance:number; toleranceKind:'absolute'|'percent'; baseline:number[]; note:string; source:string; }
+export interface LabCase { id:string; discipline:string; title:string; fields:string[]; formula:string; unit:string; target:number; tolerance:number; toleranceKind:'absolute'|'percent'; baseline:number[]; anomaly?:number[]; note:string; source:string; }
+import { advancedCases, calculateAdvanced } from './advancedCases';
 export const labCases: LabCase[] = [
   {
     "id": "LAB-001",
@@ -634,7 +635,8 @@ export const labCases: LabCase[] = [
     ],
     "note": "Bulk volume definition and open versus closed pore assumptions are not recorded.",
     "source": "https://exp.vlab.co.in/shop/order/index?ba=UGh5c2ljYWwgU2NpZW5jZXM%3D"
-  }
+  },
+  ...advancedCases
 ];
 
 export function evaluateCase(c: LabCase, raw: string[]): { status:'within'|'outside'|'incomplete'|'invalid'; value:number|null } {
@@ -673,6 +675,7 @@ export function evaluateCase(c: LabCase, raw: string[]): { status:'within'|'outs
     case 'LAB-028': if(a!==0&&b>0&&c1!==0&&d!==0) value=0.001*a*b/(c1*d); break;
     case 'LAB-029': if(a!==0&&b>0&&c1!==0) value=a/(b*c1); break;
     case 'LAB-030': if(a>=0&&b>0&&a<=b) value=100*(1-a/b); break;
+    default: value=calculateAdvanced(c.id,a,b,c1,d); break;
   }
   if(value===null||!Number.isFinite(value))return {status:'invalid',value:null};
   const allowed=c.toleranceKind==='absolute'?c.tolerance:Math.abs(c.target)*c.tolerance/100;
@@ -682,6 +685,7 @@ export function initialTrials(c:LabCase):string[][] {
   const first=c.baseline.map(String); const anomalous=[...first];
   // Synthetic transcription error in the first field; some cases become invalid instead of outside.
   anomalous[0]=String(c.baseline[0]*1.5);
+  if(c.anomaly) return [first,c.anomaly.map(String),first.map((v,i)=>i===first.length-1?'':v)];
   const incomplete=[...first]; incomplete[incomplete.length-1]='';
   return [first,anomalous,incomplete];
 }
