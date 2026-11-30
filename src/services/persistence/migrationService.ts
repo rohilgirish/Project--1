@@ -226,7 +226,7 @@ export class MigrationService {
 
           // Migrate prepared drafts into Dexie
           for (const item of preparedDrafts) {
-            const existingRun = await this.db.runs.where('templateId').equals(item.caseId).first();
+            const existingRun = await this.db.runs.filter((r) => r.templateId === item.caseId).first();
             if (!existingRun) {
               const runId = `LT-DRAFT-${item.caseId}`;
               const protoId = `P-${item.caseId}`;

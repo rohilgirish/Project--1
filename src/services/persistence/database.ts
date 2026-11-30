@@ -195,6 +195,10 @@ export class LabTraceDatabase extends Dexie {
       reports: 'id, runId, runRevisionId, generatedAt, contentHash',
       settings: 'id, schemaVersion',
     });
+
+    this.version(2).stores({
+      runs: 'id, protocolVersionId, title, status, createdAt, updatedAt, revisionNumber, templateId',
+    });
   }
 }
 
