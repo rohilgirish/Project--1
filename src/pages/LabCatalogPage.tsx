@@ -99,10 +99,14 @@ export const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
   const [error, setError] = useState('');
   const [image, setImage] = useState<{ mimeType: string; data: string } | null>(null);
   const [imageName, setImageName] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // When switching between runs, clear or reload all run-specific state:
   // Image preview, Image name, Bench notes, Local AI suggestions, Cloud summaries, Consent preview, Error state
   useEffect(() => {
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
     if (linkedRun && linkedRun.trials && linkedRun.trials.length === 3) {
       setDraft({ trials: linkedRun.trials, notes: linkedRun.notes || c.note });
     } else {
@@ -830,6 +834,7 @@ export const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
             <label htmlFor="evidence-photo">Optional local evidence photo (PNG or JPEG, up to 1 MiB)</label>
             <input
               id="evidence-photo"
+              ref={fileInputRef}
               type="file"
               accept="image/png,image/jpeg"
               disabled={busy}
