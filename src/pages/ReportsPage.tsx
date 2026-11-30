@@ -8,11 +8,12 @@ import { buildPassport, minimizePassport, Passport } from '../features/reports/p
 import { ReviewStatus } from '../features/review/reviewEngine';
 import { buildReportNarrativePrompt } from '../features/intelligence/prompts';
 import { executeInference, requestCloudConsent, ConsentPreview, serializeCloudRequest, consentGate } from '../services/ai/aiGateway';
+import { AIResponse } from '../components/feedback/AIResponse';
 import { Dialog } from '../components/feedback/Dialog';
 
 export const ReportsPage: React.FC = () => {
   const { state, firebase, showToast, saveStatus, isHydrating } = useWorkspace();
-  const defaultRunId = state.runs.find((r) => !r.id.startsWith('LT-00'))?.id || state.runs[0]?.id || '';
+  const defaultRunId = state.runs.find((r) => !['LT-001','LT-002'].includes(r.id))?.id || state.runs[0]?.id || '';
   const [selectedRunId, setSelectedRunId] = useState(defaultRunId);
   const activeRunId = selectedRunId || defaultRunId;
 
@@ -280,9 +281,7 @@ export const ReportsPage: React.FC = () => {
                   Cloud Documentation Narrative (Consent-Gated & Sanitized)
                 </h3>
               </div>
-              <p className="small" style={{ lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-                {cloudNarrative}
-              </p>
+              <AIResponse text={cloudNarrative}/>
             </div>
           )}
 
