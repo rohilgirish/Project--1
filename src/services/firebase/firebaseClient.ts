@@ -35,7 +35,7 @@ export function readEnvironmentConfig(): FirebaseEnvironmentConfig {
     recaptchaKey: import.meta.env.VITE_FIREBASE_RECAPTCHA_KEY || '',
     // Strict security rule: debug token is only ever read in local DEV mode
     appCheckDebugToken: import.meta.env.DEV ? import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN : undefined,
-    cloudModel: import.meta.env.VITE_FIREBASE_CLOUD_MODEL || 'gemini-2.5-flash',
+    cloudModel: import.meta.env.VITE_FIREBASE_CLOUD_MODEL || 'gemini-3.8-flash',
   };
 }
 

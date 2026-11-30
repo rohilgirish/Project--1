@@ -18,7 +18,7 @@ describe('Privacy Gateway, Cryptographic Consent & Inference Routing', () => {
     status: 'CONFIG_STANDBY',
     config: {
       projectId: 'labtrace-test',
-      cloudModel: 'gemini-2.5-flash',
+      cloudModel: 'gemini-3.8-flash',
     },
   };
 

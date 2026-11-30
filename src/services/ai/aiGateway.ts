@@ -111,9 +111,9 @@ export async function checkPromptApiAvailability(): Promise<{
     let rawResult: string = 'unavailable';
 
     if (hasLanguageModel && typeof (window as any).LanguageModel.availability === 'function') {
-      rawResult = await (window as any).LanguageModel.availability();
+      rawResult = await (window as any).LanguageModel.availability({ expectedInputs: [{ type: 'text', languages: ['en'] }] });
     } else if (hasLegacyAi && typeof (window as any).ai.languageModel.availability === 'function') {
-      rawResult = await (window as any).ai.languageModel.availability();
+      rawResult = await (window as any).ai.languageModel.availability({ expectedInputs: [{ type: 'text', languages: ['en'] }] });
     }
 
     let normalized: PromptApiAvailability = 'unavailable';
@@ -244,7 +244,7 @@ export async function initializeOnDeviceModel(
 export async function computePayloadHash(
   prompt: string,
   payloadType: PayloadClassification = 'approved_sanitized_summary',
-  modelName: string = 'gemini-2.5-flash'
+  modelName: string = 'gemini-3.8-flash'
 ): Promise<string> {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     throw new Error('Web Crypto API unavailable: Cannot compute cryptographic payload consent hash.');
@@ -287,7 +287,7 @@ function mapToDataClass(classification: PayloadClassification): DataClass {
 /**
  * Prepares and previews a cloud inference request, returning a function to approve it via explicit user gesture.
  */
-export function serializeCloudRequest(prompt: string, modelName = 'gemini-2.5-flash', projectId = ''): string {
+export function serializeCloudRequest(prompt: string, modelName = 'gemini-3.8-flash', projectId = ''): string {
   return JSON.stringify({ projectId, model: modelName, content: prompt });
 }
 
@@ -323,7 +323,7 @@ export async function executeInference(
   overrideModelName?: string
 ): Promise<InferenceResult> {
   const t0 = performance.now();
-  const modelName = overrideModelName || firebase.config.cloudModel || 'gemini-2.5-flash';
+  const modelName = overrideModelName || firebase.config.cloudModel || 'gemini-3.8-flash';
   const dataClass = mapToDataClass(payloadType);
 
   // 1. Policy Assessment

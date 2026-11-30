@@ -119,7 +119,7 @@ export const SetupPage: React.FC = () => {
               </tr>
               <tr>
                 <td style={{ fontWeight: 600 }}>Cloud Model:</td>
-                <td className="mono">{firebase.config.cloudModel || 'gemini-2.5-flash'}</td>
+                <td className="mono">{firebase.config.cloudModel || 'gemini-3.8-flash'}</td>
               </tr>
               <tr>
                 <td style={{ fontWeight: 600 }}>App Check Status:</td>
