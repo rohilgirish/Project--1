@@ -27,6 +27,20 @@ function normalized(run: ExperimentRun) {
     fields: run.fields || [],
     trials: run.trials || [],
     assumptions: Array.isArray(run.assumptions) ? run.assumptions.join(';') : (run.assumptions || ''),
+    protocolSnapshot: run.protocolSnapshot
+      ? {
+          id: run.protocolSnapshot.id,
+          title: run.protocolSnapshot.title,
+          version: run.protocolSnapshot.version,
+          formula: run.protocolSnapshot.formula || '',
+          unit: run.protocolSnapshot.unit || '',
+          target: run.protocolSnapshot.target ?? null,
+          tolerance: run.protocolSnapshot.tolerance ?? null,
+          toleranceKind: run.protocolSnapshot.toleranceKind || 'absolute',
+          fields: run.protocolSnapshot.fields || [],
+          requiredTrials: run.protocolSnapshot.requiredTrials || 3,
+        }
+      : null,
     findings: [...(run.findings || [])].map(f => ({ ...f, reviewNote: f.reviewNote || '' })).sort((a,b)=>a.id.localeCompare(b.id)),
     reviews: [...(run.reviews || [])].sort((a,b)=>a.id.localeCompare(b.id)),
   };

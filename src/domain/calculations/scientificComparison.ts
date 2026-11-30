@@ -105,8 +105,8 @@ export function extractRunEvaluationData(
  * Production comparison function that rigorously assesses physical quantity compatibility,
  * calculation models, protocol versions, units, and relevant assumptions.
  *
- * Matching units alone does NOT permit numerical comparison (e.g. Pendulum Period in seconds
- * cannot be numerically compared with RC time constant in seconds).
+ * Matching units or identical templates alone do NOT permit numerical comparison if
+ * protocol versions, calculation models, schemas, or assumptions diverge.
  */
 export function compareScientificRuns(
   runA: ExperimentRun,
@@ -114,11 +114,14 @@ export function compareScientificRuns(
   protoA?: Protocol,
   protoB?: Protocol
 ): ScientificRunComparison {
+  const effectiveProtoA = runA.protocolSnapshot || protoA;
+  const effectiveProtoB = runB.protocolSnapshot || protoB;
+
   const caseA = runA.templateId ? labCases.find((c) => c.id === runA.templateId) : undefined;
   const caseB = runB.templateId ? labCases.find((c) => c.id === runB.templateId) : undefined;
 
-  const evalA = extractRunEvaluationData(runA, protoA, caseA);
-  const evalB = extractRunEvaluationData(runB, protoB, caseB);
+  const evalA = extractRunEvaluationData(runA, effectiveProtoA, caseA);
+  const evalB = extractRunEvaluationData(runB, effectiveProtoB, caseB);
 
   const isSelfComparison = runA.id === runB.id;
 
@@ -127,11 +130,13 @@ export function compareScientificRuns(
       (runA.templateId && runB.templateId && runA.templateId === runB.templateId)
   );
 
+  const versionA = effectiveProtoA?.version || runA.protocolVersion || '1.0';
+  const versionB = effectiveProtoB?.version || runB.protocolVersion || '1.0';
   const sameProtocolVersion = Boolean(
     runA.protocolId &&
       runB.protocolId &&
       runA.protocolId === runB.protocolId &&
-      runA.protocolVersion === runB.protocolVersion
+      versionA === versionB
   );
 
   const unitA = evalA.unit.trim();
@@ -142,7 +147,25 @@ export function compareScientificRuns(
   const formulaB = evalB.formula.trim();
   const sameCalculationModel = Boolean(formulaA && formulaB && formulaA === formulaB);
 
-  // Assess quantity identity: same template, or identical calculation model + identical units
+  // Field schema compatibility
+  const fieldsA = runA.fields || effectiveProtoA?.fields || caseA?.fields || [];
+  const fieldsB = runB.fields || effectiveProtoB?.fields || caseB?.fields || [];
+  const sameFields =
+    fieldsA.length === fieldsB.length && fieldsA.every((f, i) => f === fieldsB[i]);
+
+  // Assumptions compatibility
+  const formatAssumptions = (val: string | string[] | undefined): string => {
+    if (!val) return '';
+    return Array.isArray(val) ? val.join(';') : String(val);
+  };
+  const assumptionsA = formatAssumptions(runA.assumptions) || formatAssumptions(effectiveProtoA?.assumptions);
+  const assumptionsB = formatAssumptions(runB.assumptions) || formatAssumptions(effectiveProtoB?.assumptions);
+  const sameAssumptions = assumptionsA === assumptionsB;
+
+  // Rigorous compatibility gating:
+  // Requires compatible quantity identity, calculation model, scientific units,
+  // protocol version, fields schema, and baseline assumptions.
+  // Template identity NEVER bypasses protocol version or model divergence.
   let isCompatibleQuantity = false;
   let incompatibilityReason: string | undefined;
 
@@ -150,10 +173,14 @@ export function compareScientificRuns(
     incompatibilityReason = 'Self-comparison: Both selections point to the same experiment run record.';
   } else if (!sameUnit) {
     incompatibilityReason = `Physical Unit Incompatibility: Run ${runA.id} measures ${unitA || 'unknown'} while Run ${runB.id} measures ${unitB || 'unknown'}. Cross-quantity arithmetic comparison is prohibited.`;
-  } else if (!sameTemplate && !sameCalculationModel) {
+  } else if (!sameCalculationModel) {
     incompatibilityReason = `Calculation Model Incompatibility: Both runs share the unit "${unitA}", but evaluate different physical phenomena (${evalA.quantityName}: "${formulaA}" vs ${evalB.quantityName}: "${formulaB}"). Cross-model arithmetic comparison is prohibited.`;
-  } else if (!sameProtocolVersion && !sameTemplate) {
-    incompatibilityReason = `Protocol Version Baseline Mismatch: Protocols differ (${runA.protocolId} v${runA.protocolVersion} vs ${runB.protocolId} v${runB.protocolVersion}). Numerical comparison requires an identical reference method.`;
+  } else if (!sameProtocolVersion) {
+    incompatibilityReason = `Protocol Version Baseline Mismatch: Protocols or versions differ (${runA.protocolId} v${versionA} vs ${runB.protocolId} v${versionB}). Numerical comparison requires an identical reference method.`;
+  } else if (!sameFields) {
+    incompatibilityReason = `Observation Field Schema Mismatch: Runs record different observation parameters.`;
+  } else if (!sameAssumptions && assumptionsA && assumptionsB) {
+    incompatibilityReason = `Underlying Assumptions Mismatch: Runs operate under differing baseline assumptions.`;
   } else {
     isCompatibleQuantity = true;
   }
@@ -188,8 +215,8 @@ export function compareScientificRuns(
     unitB,
     formulaA,
     formulaB,
-    protocolVersionA: runA.protocolVersion || '1.0',
-    protocolVersionB: runB.protocolVersion || '1.0',
+    protocolVersionA: versionA,
+    protocolVersionB: versionB,
     sameProtocolVersion,
     sameCalculationModel,
     sameUnit,

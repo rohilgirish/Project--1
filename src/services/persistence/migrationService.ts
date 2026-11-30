@@ -1,5 +1,5 @@
 import { LabTraceDatabase } from './database';
-import { WorkspaceState } from '../../domain/models/types';
+import { WorkspaceState, ExperimentRun } from '../../domain/models/types';
 import { createSeedWorkspace, generateCatalogueProtocols } from '../../domain/models/seed';
 import { dataUrlToBlob, computeContentHash } from './blobUtils';
 import { WorkspaceStateSchema } from '../../domain/schemas/entitySchemas';
@@ -48,10 +48,17 @@ export class MigrationService {
         labCase: (typeof labCases)[number];
         draft: { trials: string[][]; notes?: string };
         evalResults: ReturnType<typeof evaluateCase>[];
-        snapshot: Record<string, unknown>;
+        snapshot: ExperimentRun;
         contentHash: string;
       }
       const preparedDrafts: PreparedDraft[] = [];
+      interface UnresolvedDraft {
+        key: string;
+        caseId: string;
+        error: string;
+        recoveryKey: string;
+      }
+      const unresolvedDrafts: UnresolvedDraft[] = [];
 
       if (typeof localStorage !== 'undefined') {
         for (let i = 0; i < localStorage.length; i++) {
@@ -61,50 +68,97 @@ export class MigrationService {
             const rawDraft = localStorage.getItem(key);
             if (rawDraft) {
               try {
-                const draft = JSON.parse(rawDraft);
+                let draft: any;
+                try {
+                  draft = JSON.parse(rawDraft);
+                } catch (jsonErr: any) {
+                  throw new Error(`Corrupted JSON: ${jsonErr?.message || jsonErr}`);
+                }
+
                 const labCase = labCases.find((c) => c.id === caseId);
+                if (!labCase) {
+                  throw new Error(`Unrecognized case template ID "${caseId}".`);
+                }
+                if (!draft || typeof draft !== 'object' || !Array.isArray(draft.trials) || draft.trials.length !== 3) {
+                  throw new Error(`Invalid trial structure: expected 3 trials, found ${Array.isArray(draft?.trials) ? draft.trials.length : typeof draft?.trials}.`);
+                }
                 if (
-                  labCase &&
-                  draft &&
-                  Array.isArray(draft.trials) &&
-                  draft.trials.length === 3 &&
-                  draft.trials.every(
+                  !draft.trials.every(
                     (row: unknown) =>
                       Array.isArray(row) &&
                       row.length === labCase.fields.length &&
                       row.every((val) => typeof val === 'string')
                   )
                 ) {
-                  const runId = `LT-DRAFT-${caseId}`;
-                  const evalResults = draft.trials.map((t: string[]) => evaluateCase(labCase, t));
-                  const snapshot = {
-                    id: runId,
-                    templateId: caseId,
-                    trials: draft.trials,
-                    fields: labCase.fields,
-                    formula: labCase.formula,
-                    unit: labCase.unit,
-                    target: labCase.target,
-                    tolerance: labCase.tolerance,
-                    toleranceKind: labCase.toleranceKind,
-                    notes: draft.notes || labCase.note,
-                  };
-                  const contentHash = await computeContentHash(JSON.stringify(snapshot));
-                  preparedDrafts.push({
-                    caseId,
-                    labCase,
-                    draft,
-                    evalResults,
-                    snapshot,
-                    contentHash,
-                  });
+                  throw new Error(`Field schema mismatch: expected ${labCase.fields.length} string fields per trial.`);
                 }
-              } catch (draftErr) {
-                console.warn(`Skipping invalid draft ${key}:`, draftErr);
+
+                const runId = `LT-DRAFT-${caseId}`;
+                const protoId = `P-${caseId}`;
+                const protoRecord = catalogueProtocols.find((p) => p.id === protoId);
+                const evalResults = draft.trials.map((t: string[]) => evaluateCase(labCase, t));
+
+                const fullSnapshot: ExperimentRun = {
+                  id: runId,
+                  title: labCase.title,
+                  discipline: labCase.discipline,
+                  protocolId: protoId,
+                  protocolVersion: '1.0',
+                  protocolSnapshot: protoRecord,
+                  status: 'Draft',
+                  resistor: '',
+                  settings: '',
+                  notes: draft.notes || labCase.note,
+                  measurements: [],
+                  evidence: [],
+                  findings: [],
+                  reviews: [],
+                  checks: [],
+                  templateId: caseId,
+                  formula: labCase.formula,
+                  target: labCase.target,
+                  tolerance: labCase.tolerance,
+                  toleranceKind: labCase.toleranceKind,
+                  unit: labCase.unit,
+                  fields: labCase.fields,
+                  trials: draft.trials,
+                  trialResults: evalResults,
+                  assumptions: [labCase.note],
+                  created: now,
+                  updated: now,
+                };
+
+                const contentHash = await computeContentHash(JSON.stringify(fullSnapshot));
+                preparedDrafts.push({
+                  caseId,
+                  labCase,
+                  draft,
+                  evalResults,
+                  snapshot: fullSnapshot,
+                  contentHash,
+                });
+              } catch (draftErr: any) {
+                const recoveryKey = `labtrace.recovery.${caseId}`;
+                localStorage.setItem(recoveryKey, rawDraft);
+                unresolvedDrafts.push({
+                  key,
+                  caseId,
+                  error: draftErr?.message || String(draftErr),
+                  recoveryKey,
+                });
+                console.warn(`Unresolved draft ${key} preserved under ${recoveryKey}:`, draftErr);
               }
             }
           }
         }
+      }
+
+      // Do not mark migration complete if invalid drafts remain unresolved
+      if (unresolvedDrafts.length > 0) {
+        const issues = unresolvedDrafts.map((u) => `${u.caseId} (${u.error})`).join('; ');
+        throw new Error(
+          `Migration halted: ${unresolvedDrafts.length} catalogue draft(s) could not be verified and require manual review. Raw records preserved under labtrace.recovery.* for recovery. Issues: ${issues}`
+        );
       }
 
       // Execute database writes in an atomic transaction
