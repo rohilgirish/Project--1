@@ -24,8 +24,8 @@ export const CompareRunsPage: React.FC = () => {
     if (!run) return null;
     try {
       const proto = run.protocolSnapshot || state.protocols.find((p) => p.id === run.protocolId);
-      const nominal = proto?.nominal ?? 220;
-      const tolerance = proto?.tolerancePercent ?? 5;
+      const nominal = proto?.nominal ?? null;
+      const tolerance = proto?.tolerancePercent ?? null;
       const trials = run.measurements.map((m) => {
         const check = assessOhmTrial(m.v, m.i, nominal, tolerance);
         const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;

@@ -444,8 +444,8 @@ export class IndexedDbAdapter implements WorkspacePersistenceAdapter {
         for (const r of preparedRuns) {
           // Strictly atomic revision number allocation inside transaction
           const currentRunRecord = await this.db.runs.get(r.run.id);
-          const lastRev = await this.db.runRevisions.where('runId').equals(r.run.id).last();
-          const nextRev = (lastRev ? lastRev.revisionNumber : (currentRunRecord ? currentRunRecord.revisionNumber : 0)) + 1;
+          const existingRevisions = await this.db.runRevisions.where('runId').equals(r.run.id).toArray();
+          const nextRev = existingRevisions.reduce((max, rev) => Math.max(max, rev.revisionNumber), currentRunRecord?.revisionNumber ?? 0) + 1;
           const revId = `REV-${r.run.id}-${nextRev}`;
 
           // Immutably add revision record with contentHash and evidenceHashes

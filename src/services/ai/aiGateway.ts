@@ -2,6 +2,7 @@ import { PromptApiAvailability } from '../../domain/models/types';
 import { FirebaseSystemState } from '../firebase/firebaseClient';
 import { getGenerativeModel, GenerativeModel, InferenceMode, InferenceSource } from 'firebase/ai';
 import { z } from 'zod';
+import { getToken } from 'firebase/app-check';
 import {
   createConsentGate,
   assessInferencePolicy,
@@ -23,7 +24,8 @@ export type PayloadClassification =
   | 'approved_sanitized_summary';
 
 // Cache of initialized GenerativeModel instances keyed by `${ai.app.name}:${mode}:${modelName}`
-const modelInstanceCache = new Map<string, GenerativeModel>();
+let modelInstanceCache = new WeakMap<NonNullable<FirebaseSystemState['ai']>, Map<string, GenerativeModel>>();
+let initializedModels = new WeakSet<GenerativeModel>();
 
 /**
  * Global in-memory consent gate for one-use explicit cloud approvals.
@@ -34,7 +36,8 @@ export const consentGate = createConsentGate();
  * Clears the model instance cache (primarily used in testing).
  */
 export function clearModelInstanceCache(): void {
-  modelInstanceCache.clear();
+  modelInstanceCache = new WeakMap();
+  initializedModels = new WeakSet();
 }
 
 /**
@@ -43,11 +46,13 @@ export function clearModelInstanceCache(): void {
 export function getOrCreateModelInstance(
   ai: NonNullable<FirebaseSystemState['ai']>,
   modelName: string,
-  mode: InferenceMode
+  mode: InferenceMode,
+  multimodal = false
 ): GenerativeModel {
-  const appName = ai.app?.name || 'default';
-  const cacheKey = `${appName}:${mode}:${modelName}`;
-  const existing = modelInstanceCache.get(cacheKey);
+  const cacheKey = JSON.stringify([mode, mode === InferenceMode.ONLY_ON_DEVICE ? 'local' : modelName, multimodal]);
+  let cache = modelInstanceCache.get(ai);
+  if (!cache) { cache = new Map(); modelInstanceCache.set(ai, cache); }
+  const existing = cache.get(cacheKey);
   if (existing) {
     return existing;
   }
@@ -57,11 +62,11 @@ export function getOrCreateModelInstance(
     options.inCloudParams = { model: modelName };
   }
   if (mode === InferenceMode.ONLY_ON_DEVICE || mode === InferenceMode.PREFER_ON_DEVICE) {
-    options.onDeviceParams = {};
+    options.onDeviceParams = { createOptions: { expectedInputs: multimodal ? [{ type: 'text', languages: ['en'] }, { type: 'image' }] : [{ type: 'text', languages: ['en'] }] } };
   }
 
   const created = getGenerativeModel(ai, options);
-  modelInstanceCache.set(cacheKey, created);
+  cache.set(cacheKey, created);
   return created;
 }
 
@@ -173,7 +178,7 @@ export async function checkPromptApiMultimodalAvailability(): Promise<{
 
   try {
     let rawResult: string = 'unavailable';
-    const inputOpts = { expectedInputs: [{ type: 'image' }] };
+    const inputOpts = { expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }] };
 
     if (hasLanguageModel && typeof (window as any).LanguageModel.availability === 'function') {
       rawResult = await (window as any).LanguageModel.availability(inputOpts);
@@ -212,16 +217,18 @@ export async function checkPromptApiMultimodalAvailability(): Promise<{
  */
 export async function initializeOnDeviceModel(
   firebase: FirebaseSystemState,
-  onProgress?: (progress: number) => void
+  onProgress?: (progress: number) => void,
+  multimodal = false
 ): Promise<{ success: boolean; error?: string }> {
   if (firebase.status !== 'INITIALIZED' || !firebase.ai) {
     return { success: false, error: 'Firebase AI Logic is not initialized.' };
   }
 
   try {
-    const model = getOrCreateModelInstance(firebase.ai, 'gemini-nano', InferenceMode.ONLY_ON_DEVICE);
+    const model = getOrCreateModelInstance(firebase.ai, 'gemini-nano', InferenceMode.ONLY_ON_DEVICE, multimodal);
     if (typeof (model as any).initializeDeviceModel === 'function') {
       await (model as any).initializeDeviceModel(onProgress);
+      initializedModels.add(model);
       return { success: true };
     }
     return { success: false, error: 'initializeDeviceModel is not supported by current SDK runtime.' };
@@ -280,6 +287,10 @@ function mapToDataClass(classification: PayloadClassification): DataClass {
 /**
  * Prepares and previews a cloud inference request, returning a function to approve it via explicit user gesture.
  */
+export function serializeCloudRequest(prompt: string, modelName = 'gemini-2.5-flash', projectId = ''): string {
+  return JSON.stringify({ projectId, model: modelName, content: prompt });
+}
+
 export async function requestCloudConsent(
   intent: InferenceIntent,
   exactRequest: string
@@ -328,7 +339,12 @@ export async function executeInference(
     };
   }
 
-  const exactRequest = typeof content === 'string' ? content : JSON.stringify(content);
+  // Current cloud workflows only allow approved text; attachments stay local.
+  if (policy.requiresConsent && typeof content !== 'string') {
+    return { text: '', sanitizedText: '', source: 'none', durationMs: Math.round(performance.now() - t0), success: false, error: 'Cloud requests must be minimized text, not attachments.' };
+  }
+  const exactRequest = serializeCloudRequest(typeof content === 'string' ? content : JSON.stringify(content), modelName, firebase.config.projectId || '');
+  const isImageRequest = Array.isArray(content) && content.some(p => p && typeof p === 'object' && p.inlineData);
 
   // 2. Strict Fail-Closed Privacy Check for ONLY_ON_DEVICE:
   // If local Prompt API is not ready/available, fail closed immediately with zero network requests
@@ -384,11 +400,12 @@ export async function executeInference(
   if (firebase.status === 'INITIALIZED' && firebase.ai) {
     try {
       if (mode === 'ONLY_ON_DEVICE') {
-        const sdkModel = getOrCreateModelInstance(firebase.ai, modelName, InferenceMode.ONLY_ON_DEVICE);
+        const sdkModel = getOrCreateModelInstance(firebase.ai, modelName, InferenceMode.ONLY_ON_DEVICE, isImageRequest);
         // User gesture / device model initialization as specified in official Firebase docs
-        if (typeof (sdkModel as any).initializeDeviceModel === 'function') {
+        if (!initializedModels.has(sdkModel)) {
           try {
-            await (sdkModel as any).initializeDeviceModel();
+            await sdkModel.initializeDeviceModel();
+            initializedModels.add(sdkModel);
           } catch (devInitErr: any) {
             return {
               text: '',
@@ -411,6 +428,9 @@ export async function executeInference(
             ? 'in_cloud'
             : 'unknown';
 
+        if (actualSource !== 'on_device') {
+          return { text: '', sanitizedText: '', source: actualSource, durationMs: Math.round(performance.now() - t0), success: false, error: 'On-device inference source was not verified.' };
+        }
         return {
           text,
           sanitizedText: sanitizeAiText(text),
@@ -420,9 +440,16 @@ export async function executeInference(
         };
       }
 
+      // Cloud-capable operations require a real App Check token. Never log it.
+      if (!firebase.appCheck) throw new Error('App Check is not initialized; cloud request blocked.');
+      const attestation = await getToken(firebase.appCheck);
+      if (!attestation.token) throw new Error('App Check attestation unavailable; cloud request blocked.');
       // Hybrid PREFER_ON_DEVICE or Cloud ONLY_IN_CLOUD
       const sdkMode = mode === 'PREFER_ON_DEVICE' ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.ONLY_IN_CLOUD;
       const sdkModel = getOrCreateModelInstance(firebase.ai, modelName, sdkMode);
+      if (sdkMode === InferenceMode.PREFER_ON_DEVICE && !initializedModels.has(sdkModel)) {
+        try { await sdkModel.initializeDeviceModel(); initializedModels.add(sdkModel); } catch { /* authorized fallback is allowed */ }
+      }
 
       const res = await sdkModel.generateContent(content as any);
       const text = res.response.text();

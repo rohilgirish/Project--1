@@ -38,6 +38,7 @@ export const ProtocolsPage: React.FC = () => {
 
   const handleCreate = () => {
     if (!title.trim()) return alert('Please enter a protocol title.');
+    if (!nominal.trim() || !requiredTrials.trim() || !tolerancePercent.trim() || !Number.isFinite(Number(nominal)) || Number(nominal) <= 0 || !Number.isSafeInteger(Number(requiredTrials)) || Number(requiredTrials) <= 0 || Number(requiredTrials) > 1000 || !Number.isFinite(Number(tolerancePercent)) || Number(tolerancePercent) < 0 || Number(tolerancePercent) > 100) return alert('Enter a positive nominal resistance, 1–1000 trials and an explicitly approved tolerance from 0–100%.');
     const steps: ProtocolStep[] = parsedSteps && parsedSteps.length > 0 ? parsedSteps : [
       { id: 'S1', text: `Record the nominal resistor value (${nominal} Ω).`, kind: 'resistor' },
       { id: 'S2', text: 'Document instrument range and configuration.', kind: 'settings' },
@@ -51,9 +52,9 @@ export const ProtocolsPage: React.FC = () => {
       version: '1.0',
       description: description.trim() || 'Laboratory experimental protocol specification.',
       steps,
-      requiredTrials: Number(requiredTrials) || 3,
-      nominal: Number(nominal) || 220,
-      tolerancePercent: Number(tolerancePercent) || 5,
+      requiredTrials: Number(requiredTrials),
+      nominal: Number(nominal),
+      tolerancePercent: Number(tolerancePercent),
     });
     setIsNewOpen(false);
     setParsedSteps(null);
@@ -87,7 +88,7 @@ export const ProtocolsPage: React.FC = () => {
         prompt,
         'ONLY_ON_DEVICE',
         undefined,
-        'public_protocol'
+        'private_raw_data'
       );
 
       if (!res.success) {
@@ -178,15 +179,9 @@ Step 4: Attach bench instrument photographs as experimental evidence.`;
 
     setTitle(draft.title);
     setDescription(draft.description);
-    if (draft.nominalResistanceOhm) {
-      setNominal(String(draft.nominalResistanceOhm.value));
-    }
-    if (draft.requiredTrials) {
-      setRequiredTrials(String(draft.requiredTrials.value));
-    }
-    if (draft.tolerancePercent) {
-      setTolerancePercent(String(draft.tolerancePercent.value));
-    }
+    setNominal(draft.nominalResistanceOhm ? String(draft.nominalResistanceOhm.value) : '');
+    setRequiredTrials(draft.requiredTrials ? String(draft.requiredTrials.value) : '');
+    setTolerancePercent(draft.tolerancePercent ? String(draft.tolerancePercent.value) : '');
 
     const steps: ProtocolStep[] = draft.steps.map((s, idx) => ({
       id: `S${idx + 1}`,
@@ -435,7 +430,7 @@ Step 4: Attach bench instrument photographs as experimental evidence.`;
             <div><strong>Title:</strong> {proposedDraft.title}</div>
             <div><strong>Required trials:</strong> {proposedDraft.requiredTrials?.value ?? 'Unspecified'} {proposedDraft.requiredTrials && `("${proposedDraft.requiredTrials.sourceQuote}")`}</div>
             <div><strong>Nominal resistance:</strong> {proposedDraft.nominalResistanceOhm?.value ? `${proposedDraft.nominalResistanceOhm.value} Ω ("${proposedDraft.nominalResistanceOhm.sourceQuote}")` : 'Unspecified'}</div>
-            <div><strong>Tolerance:</strong> {proposedDraft.tolerancePercent?.value ? `${proposedDraft.tolerancePercent.value}% ("${proposedDraft.tolerancePercent.sourceQuote}")` : 'Not specified in text (Requires human review)'}</div>
+            <div><strong>Tolerance:</strong> {proposedDraft.tolerancePercent ? `${proposedDraft.tolerancePercent.value}% ("${proposedDraft.tolerancePercent.sourceQuote}")` : 'Not specified in text (Requires human review)'}</div>
             {proposedDraft.unresolved.length > 0 && (
               <div style={{ color: 'var(--warn)', marginTop: '4px' }}>
                 <strong>Unresolved items:</strong> {proposedDraft.unresolved.join(', ')}

@@ -6,7 +6,7 @@ import { assessOhmTrial } from '../features/intelligence/verification';
 import { buildPassport, minimizePassport, Passport } from '../features/reports/passport';
 import { ReviewStatus } from '../features/review/reviewEngine';
 import { buildReportNarrativePrompt } from '../features/intelligence/prompts';
-import { executeInference, requestCloudConsent, ConsentPreview } from '../services/ai/aiGateway';
+import { executeInference, requestCloudConsent, ConsentPreview, serializeCloudRequest } from '../services/ai/aiGateway';
 import { Dialog } from '../components/feedback/Dialog';
 
 export const ReportsPage: React.FC = () => {
@@ -53,8 +53,8 @@ export const ReportsPage: React.FC = () => {
     }
 
     try {
-      const nominal = protocol?.nominal ?? 220;
-      const tolerance = protocol?.tolerancePercent ?? 5;
+      const nominal = protocol?.nominal ?? null;
+      const tolerance = protocol?.tolerancePercent ?? null;
       const trials = run.measurements.map((m) => {
         const check = assessOhmTrial(m.v, m.i, nominal, tolerance);
         const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;
@@ -99,7 +99,7 @@ export const ReportsPage: React.FC = () => {
       const narrativePrompt = buildReportNarrativePrompt(JSON.stringify(minimized));
       const prep = await requestCloudConsent(
         { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
-        narrativePrompt
+        serializeCloudRequest(narrativePrompt, firebase.config.cloudModel || 'gemini-2.5-flash', firebase.config.projectId || '')
       );
 
       setConsentPreview({

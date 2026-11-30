@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { initializeApp, getApps, deleteApp } from 'firebase/app';
 import { getAI, GoogleAIBackend } from 'firebase/ai';
+import { getToken } from 'firebase/app-check';
+vi.mock('firebase/app-check', async (original) => ({ ...(await original<typeof import('firebase/app-check')>()), getToken: vi.fn() }));
 import {
   executeInference,
+  serializeCloudRequest,
   computePayloadHash,
   getOrCreateModelInstance,
   clearModelInstanceCache,
@@ -20,6 +23,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
     clearModelInstanceCache();
     consentGate.revoke();
     vi.restoreAllMocks();
+    vi.mocked(getToken).mockResolvedValue({ token: 'synthetic-test-attestation' });
     const existing = getApps();
     for (const a of existing) {
       await deleteApp(a);
@@ -37,7 +41,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
   const getMockFirebase = (): FirebaseSystemState => ({
     app,
-    appCheck: null,
+    appCheck: {} as NonNullable<FirebaseSystemState['appCheck']>,
     ai,
     status: 'INITIALIZED',
     config: {
@@ -112,6 +116,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
     // With genuine one-use ConsentGrant: succeeds
     const modelInstance = getOrCreateModelInstance(ai, modelName, InferenceMode.PREFER_ON_DEVICE);
+    vi.spyOn(modelInstance, 'initializeDeviceModel').mockResolvedValue(undefined);
     vi.spyOn(modelInstance, 'generateContent').mockResolvedValue({
       response: {
         text: () => 'Cloud response text',
@@ -121,7 +126,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
     const prep = await consentGate.prepare(
       { dataClass: 'minimized_summary', mode: 'PREFER_ON_DEVICE' },
-      summary
+      serializeCloudRequest(summary, modelName, 'labtrace-test')
     );
     const grant = consentGate.approve(prep.id);
 
@@ -155,7 +160,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
     const prep = await consentGate.prepare(
       { dataClass: 'synthetic', mode: 'ONLY_IN_CLOUD' },
-      payload
+      serializeCloudRequest(payload, modelName, 'labtrace-test')
     );
     const grant = consentGate.approve(prep.id);
 
@@ -179,7 +184,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
     const prep = await consentGate.prepare(
       { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
-      summary
+      serializeCloudRequest(summary, modelName, 'labtrace-test')
     );
     const grant = consentGate.approve(prep.id);
 
@@ -211,7 +216,7 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
     const prep = await consentGate.prepare(
       { dataClass: 'minimized_summary', mode: 'ONLY_IN_CLOUD' },
-      summary
+      serializeCloudRequest(summary, modelName, 'labtrace-test')
     );
     const grant = consentGate.approve(prep.id);
 
@@ -234,6 +239,31 @@ describe('AI Gateway Security & Privacy Isolation Suite', () => {
 
     expect(result.success).toBe(true);
     expect(result.source).toBe('in_cloud');
+  });
+
+  it('blocks missing App Check before invoking cloud model', async () => {
+    const prompt = 'Synthetic aggregate';
+    const p = await consentGate.prepare({dataClass:'synthetic',mode:'ONLY_IN_CLOUD'}, serializeCloudRequest(prompt,'gemini-2.5-flash','labtrace-test'));
+    const result = await executeInference({...getMockFirebase(),appCheck:null},prompt,'ONLY_IN_CLOUD',consentGate.approve(p.id),'synthetic_demo');
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('App Check');
+  });
+
+  it('blocks failed App Check attestation', async () => {
+    vi.mocked(getToken).mockRejectedValueOnce(new Error('Attestation failed'));
+    const prompt = 'Synthetic aggregate';
+    const p = await consentGate.prepare({dataClass:'synthetic',mode:'ONLY_IN_CLOUD'}, serializeCloudRequest(prompt,'gemini-2.5-flash','labtrace-test'));
+    const result = await executeInference(getMockFirebase(),prompt,'ONLY_IN_CLOUD',consentGate.approve(p.id),'synthetic_demo');
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Attestation failed');
+  });
+
+  it('rejects a changed model identifier after approval', async () => {
+    const prompt = 'Synthetic aggregate';
+    const p = await consentGate.prepare({dataClass:'synthetic',mode:'ONLY_IN_CLOUD'}, serializeCloudRequest(prompt,'gemini-2.5-flash','labtrace-test'));
+    const result = await executeInference(getMockFirebase(),prompt,'ONLY_IN_CLOUD',consentGate.approve(p.id),'synthetic_demo','different-model');
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Consent gate error');
   });
 
   it('7. computePayloadHash fails closed if crypto.subtle is unavailable', async () => {

@@ -17,6 +17,15 @@ describe('Phase 3 Hardening & Issue #3 Remediation Suite', () => {
     localStorage.clear();
   });
 
+  it('allocates numeric revision IDs beyond nine without overwriting history', async () => {
+    const seed = await adapter.loadWorkspace();
+    for (let i = 0; i < 12; i++) await adapter.saveWorkspace({...seed, runs: seed.runs.map(r => ({...r, notes: 'revision '+i}))});
+    const rows = await testDb.runRevisions.where('runId').equals(seed.runs[0].id).toArray();
+    expect(rows.length).toBe(13);
+    expect(Math.max(...rows.map(r=>r.revisionNumber))).toBe(13);
+    expect(new Set(rows.map(r=>r.id)).size).toBe(13);
+  });
+
   it('1. Evidence and findings use run-scoped keys: two runs with identical local IDs coexist without collision', async () => {
     const seed = createSeedWorkspace();
     const run1: ExperimentRun = {
