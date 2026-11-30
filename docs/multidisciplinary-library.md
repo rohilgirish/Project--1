@@ -10,3 +10,5 @@ https://new.vlab.co.in/electronics-and-communications/basic-electronics-lab-57
 https://new.vlab.co.in/physical-sciences/solid-state-physics-virtual-lab-187
 https://exp.vlab.co.in/shop/order/index?ba=UGh5c2ljYWwgU2NpZW5jZXM%3D
 https://www.wiche.edu/wp-content/uploads/2019/01/NANSLO_Survey_of_Chemistry_Lab_Manual_2016.pdf
+
+Optional cloud summary uses only numeric outcome counts, with explicit preview and one-use consent. It never transmits notes, photos, raw observations or identifiers. Actual cloud service availability must be tested separately.
