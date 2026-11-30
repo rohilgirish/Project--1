@@ -40,6 +40,7 @@ export const OverviewPage: React.FC = () => {
         </div>
 
         <div className="btns">
+          <Link to="/lab-catalog" className="btn ghost">30 multidisciplinary case studies</Link>
           <button className="btn primary" onClick={() => setIsNewRunOpen(true)}>
             <Plus size={14} />
             <span>New experiment</span>
