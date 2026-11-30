@@ -67,7 +67,8 @@ export const ReportsPage: React.FC = () => {
 
     try {
       let trials: Array<{
-        resistanceOhm: number | null;
+        value?: number | null;
+        resistanceOhm?: number | null;
         consistency: 'within_tolerance' | 'outside_tolerance' | 'review_required' | 'incomplete' | 'invalid';
       }> = [];
 
@@ -82,10 +83,8 @@ export const ReportsPage: React.FC = () => {
               : evalResult.status === 'incomplete'
               ? 'incomplete'
               : 'invalid';
-          const val = evalResult.value;
           return {
-            resistanceOhm:
-              val !== null && Number.isFinite(val) && val > 0 ? val : val === 0 ? 0.0001 : null,
+            value: evalResult.value !== null && Number.isFinite(evalResult.value) ? evalResult.value : null,
             consistency,
           };
         });
@@ -96,6 +95,7 @@ export const ReportsPage: React.FC = () => {
           const check = assessOhmTrial(m.v, m.i, nominal, tolerance);
           const resistanceOhm = 'resistanceOhm' in check ? check.resistanceOhm : null;
           return {
+            value: resistanceOhm,
             resistanceOhm,
             consistency: check.status,
           };
@@ -117,6 +117,12 @@ export const ReportsPage: React.FC = () => {
           evidenceIds: f.evidenceIds || [],
         })),
         evidenceIds: realEvidenceIds,
+        quantityName: matchedCase?.title || run.title || (run.measurements?.length ? 'Resistance' : 'Scientific Measurement'),
+        unit: matchedCase?.unit || run.unit || (run.measurements?.length ? 'Ω' : ''),
+        calculationModel: matchedCase?.formula || run.formula || (run.measurements?.length ? 'R = V / I' : 'Scientific Formula'),
+        referenceValue: matchedCase?.target ?? (protocol?.nominal ?? null),
+        tolerance: matchedCase?.tolerance ?? (protocol?.tolerancePercent ?? null),
+        toleranceKind: matchedCase?.toleranceKind || 'absolute',
       });
     } catch (err) {
       console.warn('Could not construct strict passport:', err);

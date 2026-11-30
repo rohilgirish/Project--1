@@ -39,7 +39,8 @@ interface WorkspaceContextType {
   syncCaseDraft: (
     caseId: string,
     draft: { trials: string[][]; notes: string },
-    image?: { mimeType: string; data: string; name: string } | null
+    image?: { mimeType: string; data: string; name: string } | null,
+    targetRunId?: string
   ) => ExperimentRun;
   updateRun: (updated: ExperimentRun) => void;
   addTrial: (runId: string) => void;
@@ -178,8 +179,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       state.runs.find(
         (r) =>
           r.templateId === templateId ||
-          r.protocolId === `P-${templateId}` ||
-          (templateId === 'LAB-001' && r.id === 'LT-001')
+          r.protocolId === `P-${templateId}`
       ),
     [state.runs]
   );
@@ -189,8 +189,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       state.runs.filter(
         (r) =>
           r.templateId === templateId ||
-          r.protocolId === `P-${templateId}` ||
-          (templateId === 'LAB-001' && r.id === 'LT-001')
+          r.protocolId === `P-${templateId}`
       ),
     [state.runs]
   );
@@ -271,24 +270,33 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (
       caseId: string,
       draft: { trials: string[][]; notes: string },
-      image?: { mimeType: string; data: string; name: string } | null
+      image?: { mimeType: string; data: string; name: string } | null,
+      targetRunId?: string
     ): ExperimentRun => {
-      const protoId = caseId === 'LAB-001' ? 'P-001' : `P-${caseId}`;
+      const protoId = `P-${caseId}`;
       const proto = getProtocol(protoId) || getProtocol('P-001');
       const matchedCase = labCases.find((c) => c.id === caseId);
 
-      const existingRun = state.runs.find(
-        (r) =>
-          r.templateId === caseId ||
-          r.protocolId === protoId ||
-          (caseId === 'LAB-001' && r.id === 'LT-001')
-      );
+      const existingRun = targetRunId
+        ? state.runs.find((r) => r.id === targetRunId)
+        : state.runs.find(
+            (r) =>
+              r.templateId === caseId ||
+              r.protocolId === protoId
+          );
 
       const now = new Date().toISOString();
       let runToSync: ExperimentRun;
 
       if (!existingRun) {
-        const newId = `LT-${String(state.runs.length + 1).padStart(3, '0')}`;
+        const existingNums = state.runs
+          .map((r) => {
+            const match = r.id.match(/\d+/);
+            return match ? parseInt(match[0], 10) : 0;
+          })
+          .filter((n) => n > 0);
+        const nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : state.runs.length + 1;
+        const newId = `LT-${String(nextNum).padStart(3, '0')}`;
         runToSync = {
           id: newId,
           protocolId: protoId,

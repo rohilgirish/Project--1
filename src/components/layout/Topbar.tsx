@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, Sparkles, Wifi } from 'lucide-react';
+import { Menu, Sparkles, Wifi, WifiOff } from 'lucide-react';
 import { useWorkspace } from '../../state/WorkspaceContext';
 
 interface TopbarProps {
@@ -10,6 +10,20 @@ interface TopbarProps {
 export const Topbar: React.FC<TopbarProps> = ({ onToggleMenu }) => {
   const location = useLocation();
   const { firebase } = useWorkspace();
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   // Generate breadcrumbs from path
   const pathParts = location.pathname.split('/').filter(Boolean);
@@ -48,9 +62,17 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleMenu }) => {
       </div>
 
       <div className="statusline">
-        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Wifi size={13} />
-          <span>Network available</span>
+        <span
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            color: isOnline ? 'inherit' : 'var(--danger, #a33d37)',
+          }}
+          title={isOnline ? 'Network connection active' : 'Network offline — working locally in IndexedDB'}
+        >
+          {isOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
+          <span>{isOnline ? 'Online' : 'Offline'}</span>
         </span>
 
         <Link to="/settings" className="status-pill" title="Inference Gateway Configuration">

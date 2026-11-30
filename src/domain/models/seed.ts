@@ -31,7 +31,6 @@ export const createSeedWorkspace = (): WorkspaceState => {
 
   const legacyOhmProtocol: Protocol = {
     id: 'P-001',
-    templateId: 'LAB-014', // Ohm's law benchmark equivalent
     title: 'Verification of Ohm’s law',
     discipline: 'Physics',
     version: '1.0',

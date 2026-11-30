@@ -1,9 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useWorkspace } from '../state/WorkspaceContext';
-import { calculateCompleteness } from '../domain/validation/deterministicRules';
-import { calculateMeanResistance } from '../domain/calculations/scientificMath';
-import { labCases, evaluateCase, type LabCase } from '../features/labCatalog/cases';
+import { compareScientificRuns } from '../domain/calculations/scientificComparison';
 import { MathFormula } from '../components/scientific/MathFormula';
 import { Tag } from '../components/feedback/Tag';
 
@@ -20,104 +18,13 @@ export const CompareRunsPage: React.FC = () => {
   const protoA = runA?.protocolSnapshot || state.protocols.find((p) => p.id === runA?.protocolId);
   const protoB = runB?.protocolSnapshot || state.protocols.find((p) => p.id === runB?.protocolId);
 
-  const caseA: LabCase | undefined = useMemo(() => {
-    const cid = runA?.templateId || protoA?.templateId;
-    return cid ? labCases.find((c) => c.id === cid) : undefined;
-  }, [runA, protoA]);
+  const comparison = useMemo(() => {
+    if (!runA || !runB) return null;
+    return compareScientificRuns(runA, runB, protoA, protoB);
+  }, [runA, runB, protoA, protoB]);
 
-  const caseB: LabCase | undefined = useMemo(() => {
-    const cid = runB?.templateId || protoB?.templateId;
-    return cid ? labCases.find((c) => c.id === cid) : undefined;
-  }, [runB, protoB]);
-
-  const compA = runA ? calculateCompleteness(runA.checks) : null;
-  const compB = runB ? calculateCompleteness(runB.checks) : null;
-
-  // Determine physical units and quantity compatibility
-  const unitA = runA?.unit || caseA?.unit || (runA?.measurements?.length ? 'Ω' : '');
-  const unitB = runB?.unit || caseB?.unit || (runB?.measurements?.length ? 'Ω' : '');
   const disciplineA = runA?.discipline || protoA?.discipline || 'Physics';
   const disciplineB = runB?.discipline || protoB?.discipline || 'Physics';
-
-  const isCompatibleQuantity = Boolean(
-    (unitA && unitB && unitA === unitB) ||
-      (caseA && caseB && caseA.id === caseB.id) ||
-      (protoA && protoB && protoA.id === protoB.id)
-  );
-
-  // Mean & evaluation calculations for Run A
-  const evalDataA = useMemo(() => {
-    if (!runA) return null;
-    if (caseA && runA.trials && runA.trials.length > 0) {
-      const evals = runA.trials.map((t) => evaluateCase(caseA, t));
-      const validVals = evals.map((e) => e.value).filter((v): v is number => v !== null && Number.isFinite(v));
-      const mean = validVals.length > 0 ? validVals.reduce((sum, v) => sum + v, 0) / validVals.length : null;
-      return {
-        evals,
-        mean,
-        unit: caseA.unit,
-        target: caseA.target,
-        formula: caseA.formula,
-        validCount: validVals.length,
-      };
-    }
-    if (runA.measurements && runA.measurements.length > 0) {
-      const meanRes = calculateMeanResistance(runA.measurements);
-      return {
-        evals: [],
-        mean: meanRes.mean,
-        unit: 'Ω',
-        target: protoA?.nominal ?? 220,
-        formula: 'R = V / I',
-        validCount: meanRes.validPairsCount,
-      };
-    }
-    return null;
-  }, [runA, caseA, protoA]);
-
-  // Mean & evaluation calculations for Run B
-  const evalDataB = useMemo(() => {
-    if (!runB) return null;
-    if (caseB && runB.trials && runB.trials.length > 0) {
-      const evals = runB.trials.map((t) => evaluateCase(caseB, t));
-      const validVals = evals.map((e) => e.value).filter((v): v is number => v !== null && Number.isFinite(v));
-      const mean = validVals.length > 0 ? validVals.reduce((sum, v) => sum + v, 0) / validVals.length : null;
-      return {
-        evals,
-        mean,
-        unit: caseB.unit,
-        target: caseB.target,
-        formula: caseB.formula,
-        validCount: validVals.length,
-      };
-    }
-    if (runB.measurements && runB.measurements.length > 0) {
-      const meanRes = calculateMeanResistance(runB.measurements);
-      return {
-        evals: [],
-        mean: meanRes.mean,
-        unit: 'Ω',
-        target: protoB?.nominal ?? 220,
-        formula: 'R = V / I',
-        validCount: meanRes.validPairsCount,
-      };
-    }
-    return null;
-  }, [runB, caseB, protoB]);
-
-  // Comparative delta
-  const comparativeDelta = useMemo(() => {
-    if (!isCompatibleQuantity || evalDataA?.mean === null || evalDataB?.mean === null || evalDataA?.mean === undefined || evalDataB?.mean === undefined) {
-      return null;
-    }
-    const delta = evalDataA.mean - evalDataB.mean;
-    const pct = evalDataB.mean !== 0 ? Math.abs((delta / evalDataB.mean) * 100) : null;
-    return {
-      delta,
-      pct,
-      unit: evalDataA.unit,
-    };
-  }, [isCompatibleQuantity, evalDataA, evalDataB]);
 
   return (
     <div>
@@ -133,19 +40,17 @@ export const CompareRunsPage: React.FC = () => {
 
       <div className="section">
         {/* Quantity Compatibility Notice */}
-        {!isCompatibleQuantity ? (
+        {comparison && !comparison.isCompatibleQuantity ? (
           <div className="callout warn" style={{ marginBottom: '20px' }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
               <AlertTriangle size={18} style={{ color: 'var(--warn)', flexShrink: 0, marginTop: '2px' }} />
               <div>
-                <strong>Physical Quantity Incompatibility:</strong> Direct numerical comparison between{' '}
-                <strong>{runA?.id}</strong> ({unitA || disciplineA}) and <strong>{runB?.id}</strong> ({unitB || disciplineB}) is
-                scientifically invalid. Cross-quantity arithmetic comparison is prohibited. Comparative analysis is restricted to
-                documentation completeness, audit trail integrity, and metadata only.
+                <strong>Physical Quantity Incompatibility:</strong>{' '}
+                {comparison.incompatibilityReason} Comparative analysis is restricted to documentation completeness, audit trail integrity, and metadata only.
               </div>
             </div>
           </div>
-        ) : comparativeDelta ? (
+        ) : comparison && comparison.comparativeDelta !== null ? (
           <div
             className="callout"
             style={{
@@ -157,9 +62,9 @@ export const CompareRunsPage: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
               <CheckCircle2 size={18} style={{ color: 'var(--green-dark)', flexShrink: 0, marginTop: '2px' }} />
               <div>
-                <strong>Compatible Physical Baseline:</strong> Both runs evaluate <strong>{evalDataA?.unit}</strong>.
-                Mean comparative delta (A − B): <strong>{comparativeDelta.delta > 0 ? '+' : ''}{comparativeDelta.delta.toFixed(4)} {comparativeDelta.unit}</strong>{' '}
-                {comparativeDelta.pct !== null && `(${comparativeDelta.pct.toFixed(2)}% difference)`}.
+                <strong>Compatible Physical Baseline:</strong> Both runs evaluate <strong>{comparison.unitA}</strong> ({comparison.quantityA}).
+                Mean comparative delta (A − B): <strong>{comparison.comparativeDelta > 0 ? '+' : ''}{comparison.comparativeDelta.toFixed(4)} {comparison.unitA}</strong>{' '}
+                {comparison.relativePercentDelta !== null && `(${comparison.relativePercentDelta.toFixed(2)}% difference)`}.
               </div>
             </div>
           </div>
@@ -220,58 +125,57 @@ export const CompareRunsPage: React.FC = () => {
               </tr>
               <tr>
                 <td><strong>Protocol Version</strong></td>
-                <td className="mono">{runA ? `v${runA.protocolVersion}` : '—'}</td>
-                <td className="mono">{runB ? `v${runB.protocolVersion}` : '—'}</td>
-                <td className="mono">{runA?.protocolVersion === runB?.protocolVersion ? 'Identical' : 'Mismatch'}</td>
+                <td className="mono">{comparison ? `v${comparison.protocolVersionA}` : '—'}</td>
+                <td className="mono">{comparison ? `v${comparison.protocolVersionB}` : '—'}</td>
+                <td className="mono">{comparison?.sameProtocolVersion ? 'Identical' : 'Mismatch'}</td>
               </tr>
               <tr>
                 <td><strong>Governing Formula</strong></td>
-                <td>{evalDataA?.formula ? <MathFormula formula={evalDataA.formula} /> : '—'}</td>
-                <td>{evalDataB?.formula ? <MathFormula formula={evalDataB.formula} /> : '—'}</td>
-                <td className="mono">{evalDataA?.formula === evalDataB?.formula ? 'Identical' : 'Different'}</td>
+                <td>{comparison?.formulaA ? <MathFormula formula={comparison.formulaA} /> : '—'}</td>
+                <td>{comparison?.formulaB ? <MathFormula formula={comparison.formulaB} /> : '—'}</td>
+                <td className="mono">{comparison?.sameCalculationModel ? 'Identical' : 'Different'}</td>
               </tr>
               <tr>
                 <td><strong>Target Reference</strong></td>
-                <td className="mono">{evalDataA?.target !== undefined ? `${evalDataA.target} ${evalDataA.unit}` : '—'}</td>
-                <td className="mono">{evalDataB?.target !== undefined ? `${evalDataB.target} ${evalDataB.unit}` : '—'}</td>
+                <td className="mono">{comparison?.targetA !== null && comparison?.targetA !== undefined ? `${comparison.targetA} ${comparison.unitA}` : '—'}</td>
+                <td className="mono">{comparison?.targetB !== null && comparison?.targetB !== undefined ? `${comparison.targetB} ${comparison.unitB}` : '—'}</td>
                 <td className="mono">
-                  {isCompatibleQuantity && evalDataA?.target !== undefined && evalDataB?.target !== undefined
-                    ? `${(evalDataA.target - evalDataB.target).toFixed(2)} ${evalDataA.unit}`
+                  {comparison?.isCompatibleQuantity && comparison.targetA !== null && comparison.targetB !== null
+                    ? `${(comparison.targetA - comparison.targetB).toFixed(2)} ${comparison.unitA}`
                     : 'Incompatible'}
                 </td>
               </tr>
               <tr>
                 <td><strong>Valid Observations / Trials</strong></td>
-                <td className="mono">{evalDataA?.validCount ?? runA?.measurements.length ?? 0}</td>
-                <td className="mono">{evalDataB?.validCount ?? runB?.measurements.length ?? 0}</td>
+                <td className="mono">{comparison?.validCountA ?? 0}</td>
+                <td className="mono">{comparison?.validCountB ?? 0}</td>
                 <td className="mono">
-                  {(evalDataA?.validCount ?? runA?.measurements.length ?? 0) -
-                    (evalDataB?.validCount ?? runB?.measurements.length ?? 0)}
+                  {(comparison?.validCountA ?? 0) - (comparison?.validCountB ?? 0)}
                 </td>
               </tr>
               <tr>
                 <td><strong>Mean Calculated Result</strong></td>
                 <td className="mono">
-                  {evalDataA?.mean !== null && evalDataA?.mean !== undefined
-                    ? `${evalDataA.mean.toFixed(4)} ${evalDataA.unit}`
+                  {comparison?.meanA !== null && comparison?.meanA !== undefined
+                    ? `${comparison.meanA.toFixed(4)} ${comparison.unitA}`
                     : '—'}
                 </td>
                 <td className="mono">
-                  {evalDataB?.mean !== null && evalDataB?.mean !== undefined
-                    ? `${evalDataB.mean.toFixed(4)} ${evalDataB.unit}`
+                  {comparison?.meanB !== null && comparison?.meanB !== undefined
+                    ? `${comparison.meanB.toFixed(4)} ${comparison.unitB}`
                     : '—'}
                 </td>
                 <td className="mono" style={{ fontWeight: 600 }}>
-                  {isCompatibleQuantity && comparativeDelta
-                    ? `${comparativeDelta.delta > 0 ? '+' : ''}${comparativeDelta.delta.toFixed(4)} ${comparativeDelta.unit}`
+                  {comparison?.isCompatibleQuantity && comparison.comparativeDelta !== null
+                    ? `${comparison.comparativeDelta > 0 ? '+' : ''}${comparison.comparativeDelta.toFixed(4)} ${comparison.unitA}`
                     : 'Prohibited'}
                 </td>
               </tr>
               <tr>
                 <td><strong>Documentation Completeness</strong></td>
-                <td className="mono">{compA ? `${compA.done}/${compA.total} (${compA.percent}%)` : '—'}</td>
-                <td className="mono">{compB ? `${compB.done}/${compB.total} (${compB.percent}%)` : '—'}</td>
-                <td className="mono">{compA && compB ? `${compA.percent - compB.percent}%` : '—'}</td>
+                <td className="mono">{comparison ? `${comparison.completenessA.satisfied}/${comparison.completenessA.total} (${comparison.completenessA.percent}%)` : '—'}</td>
+                <td className="mono">{comparison ? `${comparison.completenessB.satisfied}/${comparison.completenessB.total} (${comparison.completenessB.percent}%)` : '—'}</td>
+                <td className="mono">{comparison?.documentationDeltaPoints !== null && comparison?.documentationDeltaPoints !== undefined ? `${comparison.documentationDeltaPoints}%` : '—'}</td>
               </tr>
               <tr>
                 <td><strong>Supporting Evidence Records</strong></td>
@@ -281,9 +185,12 @@ export const CompareRunsPage: React.FC = () => {
               </tr>
               <tr>
                 <td><strong>Unresolved Findings</strong></td>
-                <td className="mono">{compA?.unresolvedCount || 0}</td>
-                <td className="mono">{compB?.unresolvedCount || 0}</td>
-                <td className="mono">{compA && compB ? compA.unresolvedCount - compB.unresolvedCount : '—'}</td>
+                <td className="mono">{runA?.findings.filter((f) => f.status === 'Open' || f.status === 'Confirmed').length || 0}</td>
+                <td className="mono">{runB?.findings.filter((f) => f.status === 'Open' || f.status === 'Confirmed').length || 0}</td>
+                <td className="mono">
+                  {(runA?.findings.filter((f) => f.status === 'Open' || f.status === 'Confirmed').length || 0) -
+                    (runB?.findings.filter((f) => f.status === 'Open' || f.status === 'Confirmed').length || 0)}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -294,14 +201,14 @@ export const CompareRunsPage: React.FC = () => {
           <div style={{ background: 'var(--paper)', padding: '16px', borderRadius: 'var(--radius)', border: '1px solid var(--line)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
               <span style={{ fontWeight: 600 }}>{runA?.id} Completeness</span>
-              <span className="mono">{compA?.percent}%</span>
+              <span className="mono">{comparison?.completenessA.percent}%</span>
             </div>
             <div style={{ background: 'var(--line)', height: '8px', borderRadius: '4px', overflow: 'hidden' }}>
               <div
                 style={{
                   background: 'var(--green)',
                   height: '100%',
-                  width: `${compA?.percent || 0}%`,
+                  width: `${comparison?.completenessA.percent || 0}%`,
                   transition: 'width 0.3s ease',
                 }}
               />
@@ -311,14 +218,14 @@ export const CompareRunsPage: React.FC = () => {
           <div style={{ background: 'var(--paper)', padding: '16px', borderRadius: 'var(--radius)', border: '1px solid var(--line)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
               <span style={{ fontWeight: 600 }}>{runB?.id} Completeness</span>
-              <span className="mono">{compB?.percent}%</span>
+              <span className="mono">{comparison?.completenessB.percent}%</span>
             </div>
             <div style={{ background: 'var(--line)', height: '8px', borderRadius: '4px', overflow: 'hidden' }}>
               <div
                 style={{
                   background: 'var(--green)',
                   height: '100%',
-                  width: `${compB?.percent || 0}%`,
+                  width: `${comparison?.completenessB.percent || 0}%`,
                   transition: 'width 0.3s ease',
                 }}
               />

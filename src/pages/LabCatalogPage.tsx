@@ -63,8 +63,10 @@ function load(c: LabCase): Draft {
 }
 
 const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
-  const { firebase, syncCaseDraft, getRunByTemplateId, showToast, updateRun } = useWorkspace();
-  const linkedRun = getRunByTemplateId(c.id);
+  const { firebase, syncCaseDraft, getRunsByTemplateId, showToast, updateRun } = useWorkspace();
+  const runs = getRunsByTemplateId(c.id);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(() => runs[0]?.id || null);
+  const linkedRun = runs.find((r) => r.id === selectedRunId) || runs[0];
 
   const [draft, setDraft] = useState<Draft>(() => {
     if (linkedRun && linkedRun.trials && linkedRun.trials.length === 3) {
@@ -72,6 +74,14 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
     }
     return load(c);
   });
+
+  // When linkedRun selection switches, sync draft to selected run's state
+  useEffect(() => {
+    if (linkedRun && linkedRun.trials && linkedRun.trials.length === 3) {
+      setDraft({ trials: linkedRun.trials, notes: linkedRun.notes || c.note });
+    }
+  }, [linkedRun?.id]);
+
   const [activeTab, setActiveTab] = useState<'overview' | 'observations' | 'evidence' | 'ai_review' | 'report'>('overview');
 
   const [cloud, setCloud] = useState<{
@@ -84,19 +94,12 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
 
   useEffect(() => () => consentGate.revoke(), []);
 
-  const [save, setSave] = useState('Synced with Workspace Run');
+  const [save, setSave] = useState(linkedRun ? `Linked to ${linkedRun.id}` : 'Local Draft');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
   const [image, setImage] = useState<{ mimeType: string; data: string } | null>(null);
   const [imageName, setImageName] = useState('');
-
-  // Initial sync on mount if no run yet
-  useEffect(() => {
-    if (!linkedRun) {
-      syncCaseDraft(c.id, draft);
-    }
-  }, [c.id, linkedRun, draft, syncCaseDraft]);
 
   // Pre-populate evidence from linked run if available
   useEffect(() => {
@@ -133,16 +136,56 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
     setResult('');
     try {
       localStorage.setItem('labtrace.training.v1.' + c.id, JSON.stringify(next));
-      syncCaseDraft(
+      if (linkedRun) {
+        syncCaseDraft(
+          c.id,
+          next,
+          image && imageName
+            ? { mimeType: image.mimeType, data: `data:${image.mimeType};base64,${image.data}`, name: imageName }
+            : null,
+          linkedRun.id
+        );
+        setSave(`Synced with ${linkedRun.id}`);
+      } else {
+        setSave('Saved in local draft');
+      }
+    } catch {
+      setSave('Save failed; keep this tab open and export your draft.');
+    }
+  }
+
+  function handleSaveToWorkspace() {
+    try {
+      const synced = syncCaseDraft(
         c.id,
-        next,
+        draft,
+        image && imageName
+          ? { mimeType: image.mimeType, data: `data:${image.mimeType};base64,${image.data}`, name: imageName }
+          : null,
+        linkedRun?.id
+      );
+      setSelectedRunId(synced.id);
+      setSave(`Saved to ${synced.id}`);
+      showToast(`Saved to workspace run ${synced.id}`);
+    } catch (err: any) {
+      showToast(`Error saving: ${err?.message || 'Failed'}`);
+    }
+  }
+
+  function handleCreateNewRun() {
+    try {
+      const synced = syncCaseDraft(
+        c.id,
+        draft,
         image && imageName
           ? { mimeType: image.mimeType, data: `data:${image.mimeType};base64,${image.data}`, name: imageName }
           : null
       );
-      setSave('Synced with Workspace');
-    } catch {
-      setSave('Save failed; keep this tab open and export your draft.');
+      setSelectedRunId(synced.id);
+      setSave(`Created new run ${synced.id}`);
+      showToast(`Created new run ${synced.id} for ${c.id}`);
+    } catch (err: any) {
+      showToast(`Error creating run: ${err?.message || 'Failed'}`);
     }
   }
 
@@ -375,12 +418,41 @@ const CaseWorkspace: React.FC<{ c: LabCase }> = ({ c }) => {
           </p>
         </div>
 
-        <div className="btns">
-          {linkedRun && (
+        <div className="btns" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {runs.length > 1 && (
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
+              <span className="muted">Run:</span>
+              <select
+                aria-label="Select active run"
+                value={linkedRun?.id || ''}
+                onChange={(e) => setSelectedRunId(e.target.value)}
+                style={{ padding: '4px 8px', borderRadius: '4px', border: '1px solid var(--line)', background: 'var(--surface)', fontSize: '12px' }}
+              >
+                {runs.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.id} ({r.status})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {linkedRun ? (
             <Link className="btn ghost" to={`/runs/${linkedRun.id}`} title="View in core Experiment Workspace">
               <span>Workspace Run ({linkedRun.id})</span>
             </Link>
+          ) : (
+            <button className="btn primary" onClick={handleSaveToWorkspace} title="Save this case to Workspace as a persistent run">
+              <span>Save to Workspace Run</span>
+            </button>
           )}
+
+          {linkedRun && (
+            <button className="btn ghost" onClick={handleCreateNewRun} title="Start another independent run for this experiment">
+              <span>+ New Run</span>
+            </button>
+          )}
+
           <span className="small muted" style={{ alignSelf: 'center', marginRight: '6px' }}>
             {save}
           </span>

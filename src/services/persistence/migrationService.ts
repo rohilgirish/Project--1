@@ -27,133 +27,199 @@ export class MigrationService {
     }
 
     if (settings && settings.schemaVersion === 1) {
-      // V1 -> V2 Migration: Ensure all 100 multidisciplinary catalogue protocols are seeded
-      const protocolCount = await this.db.protocols.count();
-      if (protocolCount < 101) {
-        const catalogueProtocols = generateCatalogueProtocols();
-        for (const p of catalogueProtocols) {
-          const existing = await this.db.protocols.get(p.id);
-          if (!existing) {
-            const versionId = `PV-${p.id}-v${p.version || '1.0'}`;
-            const sourceHash = await computeContentHash(
-              JSON.stringify({
-                steps: p.steps,
-                nominal: p.nominal,
-                tolerance: p.tolerancePercent,
-                trials: p.requiredTrials,
-              })
-            );
-            await this.db.protocols.put({
-              id: p.id,
-              title: p.title,
-              discipline: p.discipline,
-              activeVersionId: versionId,
-              createdAt: now,
-              updatedAt: now,
-              templateId: p.templateId,
-              formula: p.formula,
-              target: p.target,
-              tolerance: p.tolerance,
-              toleranceKind: p.toleranceKind,
-              unit: p.unit,
-              fields: p.fields,
-              assumptions: p.assumptions,
-            });
-            await this.db.protocolVersions.put({
-              id: versionId,
-              protocolId: p.id,
-              version: p.version || '1.0',
-              description: p.description,
-              steps: p.steps,
-              requiredTrials: p.requiredTrials,
-              nominal: p.nominal ?? 0,
-              tolerancePercent: p.tolerancePercent ?? 0,
-              sourceHash,
-              approvedAt: now,
-              createdAt: now,
-              templateId: p.templateId,
-              formula: p.formula,
-              target: p.target,
-              tolerance: p.tolerance,
-              toleranceKind: p.toleranceKind,
-              unit: p.unit,
-              fields: p.fields,
-              assumptions: p.assumptions,
-            });
-          }
-        }
+      // V1 -> V2 Migration: Pre-compute hashes outside transaction to avoid PrematureCommitError
+      const catalogueProtocols = generateCatalogueProtocols();
+      const protoHashMap = new Map<string, string>();
+      for (const p of catalogueProtocols) {
+        const hash = await computeContentHash(
+          JSON.stringify({
+            steps: p.steps,
+            nominal: p.nominal,
+            tolerance: p.tolerancePercent,
+            trials: p.requiredTrials,
+          })
+        );
+        protoHashMap.set(p.id, hash);
       }
 
-      // Migrate any existing LocalStorage catalogue drafts into Dexie
+      // Pre-process any existing LocalStorage catalogue drafts outside the transaction
+      interface PreparedDraft {
+        caseId: string;
+        labCase: (typeof labCases)[number];
+        draft: { trials: string[][]; notes?: string };
+        evalResults: ReturnType<typeof evaluateCase>[];
+        snapshot: Record<string, unknown>;
+        contentHash: string;
+      }
+      const preparedDrafts: PreparedDraft[] = [];
+
       if (typeof localStorage !== 'undefined') {
-        try {
-          for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (key && key.startsWith('labtrace.training.v1.')) {
-              const caseId = key.replace('labtrace.training.v1.', '');
-              const rawDraft = localStorage.getItem(key);
-              if (rawDraft) {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('labtrace.training.v1.')) {
+            const caseId = key.replace('labtrace.training.v1.', '');
+            const rawDraft = localStorage.getItem(key);
+            if (rawDraft) {
+              try {
                 const draft = JSON.parse(rawDraft);
-                const existingRun = await this.db.runs.where('templateId').equals(caseId).first();
-                if (!existingRun && draft && Array.isArray(draft.trials)) {
-                  const labCase = labCases.find((c) => c.id === caseId);
-                  if (labCase) {
-                    const runId = `LT-DRAFT-${caseId}`;
-                    const protoId = `P-${caseId}`;
-                    const evalResults = draft.trials.map((t: string[]) => evaluateCase(labCase, t));
-                    const contentHash = await computeContentHash(JSON.stringify(draft.trials));
-                    const protoVersionId = `PV-${protoId}-v1.0`;
-                    await this.db.runs.put({
-                      id: runId,
-                      title: labCase.title,
-                      discipline: labCase.discipline,
-                      protocolId: protoId,
-                      protocolVersionId: protoVersionId,
-                      revisionNumber: 1,
-                      createdAt: now,
-                      updatedAt: now,
-                      status: 'Draft',
-                      resistor: '',
-                      settings: '',
-                      notes: draft.notes || labCase.note,
-                      templateId: caseId,
-                      formula: labCase.formula,
-                      target: labCase.target,
-                      tolerance: labCase.tolerance,
-                      toleranceKind: labCase.toleranceKind,
-                      unit: labCase.unit,
-                      fields: labCase.fields,
-                      trials: draft.trials,
-                      trialResults: evalResults,
-                      assumptions: [labCase.note],
-                    });
-                    await this.db.runRevisions.put({
-                      id: `RR-${runId}-rev1`,
-                      runId,
-                      revisionNumber: 1,
-                      contentHash,
-                      createdAt: now,
-                      snapshot: {
-                        id: runId,
-                        templateId: caseId,
-                        trials: draft.trials,
-                      },
-                    });
-                  }
+                const labCase = labCases.find((c) => c.id === caseId);
+                if (
+                  labCase &&
+                  draft &&
+                  Array.isArray(draft.trials) &&
+                  draft.trials.length === 3 &&
+                  draft.trials.every(
+                    (row: unknown) =>
+                      Array.isArray(row) &&
+                      row.length === labCase.fields.length &&
+                      row.every((val) => typeof val === 'string')
+                  )
+                ) {
+                  const runId = `LT-DRAFT-${caseId}`;
+                  const evalResults = draft.trials.map((t: string[]) => evaluateCase(labCase, t));
+                  const snapshot = {
+                    id: runId,
+                    templateId: caseId,
+                    trials: draft.trials,
+                    fields: labCase.fields,
+                    formula: labCase.formula,
+                    unit: labCase.unit,
+                    target: labCase.target,
+                    tolerance: labCase.tolerance,
+                    toleranceKind: labCase.toleranceKind,
+                    notes: draft.notes || labCase.note,
+                  };
+                  const contentHash = await computeContentHash(JSON.stringify(snapshot));
+                  preparedDrafts.push({
+                    caseId,
+                    labCase,
+                    draft,
+                    evalResults,
+                    snapshot,
+                    contentHash,
+                  });
                 }
+              } catch (draftErr) {
+                console.warn(`Skipping invalid draft ${key}:`, draftErr);
               }
             }
           }
-        } catch {
-          // Non-blocking draft migration
         }
       }
 
-      await this.db.settings.put({
-        ...settings,
-        schemaVersion: 2,
-        updatedAt: now,
-      });
+      // Execute database writes in an atomic transaction
+      await this.db.transaction(
+        'rw',
+        [
+          this.db.protocols,
+          this.db.protocolVersions,
+          this.db.runs,
+          this.db.runRevisions,
+          this.db.measurements,
+          this.db.evidence,
+          this.db.findings,
+          this.db.reviewEvents,
+          this.db.inferenceEvents,
+          this.db.reports,
+          this.db.settings,
+        ],
+        async () => {
+          // Seed missing catalogue protocols by checking exact IDs
+          for (const p of catalogueProtocols) {
+            const existing = await this.db.protocols.get(p.id);
+            if (!existing) {
+              const versionId = `PV-${p.id}-v${p.version || '1.0'}`;
+              const sourceHash = protoHashMap.get(p.id) || '';
+              await this.db.protocols.put({
+                id: p.id,
+                title: p.title,
+                discipline: p.discipline,
+                activeVersionId: versionId,
+                createdAt: now,
+                updatedAt: now,
+                templateId: p.templateId,
+                formula: p.formula,
+                target: p.target,
+                tolerance: p.tolerance,
+                toleranceKind: p.toleranceKind,
+                unit: p.unit,
+                fields: p.fields,
+                assumptions: p.assumptions,
+              });
+              await this.db.protocolVersions.put({
+                id: versionId,
+                protocolId: p.id,
+                version: p.version || '1.0',
+                description: p.description,
+                steps: p.steps,
+                requiredTrials: p.requiredTrials,
+                nominal: p.nominal ?? 0,
+                tolerancePercent: p.tolerancePercent ?? 0,
+                sourceHash,
+                approvedAt: now,
+                createdAt: now,
+                templateId: p.templateId,
+                formula: p.formula,
+                target: p.target,
+                tolerance: p.tolerance,
+                toleranceKind: p.toleranceKind,
+                unit: p.unit,
+                fields: p.fields,
+                assumptions: p.assumptions,
+              });
+            }
+          }
+
+          // Migrate prepared drafts into Dexie
+          for (const item of preparedDrafts) {
+            const existingRun = await this.db.runs.where('templateId').equals(item.caseId).first();
+            if (!existingRun) {
+              const runId = `LT-DRAFT-${item.caseId}`;
+              const protoId = `P-${item.caseId}`;
+              const protoVersionId = `PV-${protoId}-v1.0`;
+              await this.db.runs.put({
+                id: runId,
+                title: item.labCase.title,
+                discipline: item.labCase.discipline,
+                protocolId: protoId,
+                protocolVersionId: protoVersionId,
+                revisionNumber: 1,
+                createdAt: now,
+                updatedAt: now,
+                status: 'Draft',
+                resistor: '',
+                settings: '',
+                notes: item.draft.notes || item.labCase.note,
+                templateId: item.caseId,
+                formula: item.labCase.formula,
+                target: item.labCase.target,
+                tolerance: item.labCase.tolerance,
+                toleranceKind: item.labCase.toleranceKind,
+                unit: item.labCase.unit,
+                fields: item.labCase.fields,
+                trials: item.draft.trials,
+                trialResults: item.evalResults,
+                assumptions: [item.labCase.note],
+              });
+              await this.db.runRevisions.put({
+                id: `REV-${runId}-1`,
+                runId,
+                revisionNumber: 1,
+                contentHash: item.contentHash,
+                createdAt: now,
+                snapshot: item.snapshot,
+              });
+            }
+          }
+
+          // Mark migration complete only after all transactional writes succeed
+          await this.db.settings.put({
+            ...settings,
+            schemaVersion: 2,
+            updatedAt: now,
+          });
+        }
+      );
       return;
     }
 

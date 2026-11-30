@@ -9,11 +9,26 @@ function canonical(value: unknown): string {
 }
 function normalized(run: ExperimentRun) {
   return {
-    id: run.id, title: run.title, protocolId: run.protocolId, protocolVersion: run.protocolVersion,
-    status: run.status, resistor: run.resistor, settings: run.settings, notes: run.notes,
-    measurements: run.measurements,
-    findings: [...run.findings].map(f => ({ ...f, reviewNote: f.reviewNote || '' })).sort((a,b)=>a.id.localeCompare(b.id)),
-    reviews: [...run.reviews].sort((a,b)=>a.id.localeCompare(b.id)),
+    id: run.id,
+    title: run.title,
+    protocolId: run.protocolId,
+    protocolVersion: run.protocolVersion,
+    status: run.status,
+    resistor: run.resistor || '',
+    settings: run.settings || '',
+    notes: run.notes || '',
+    measurements: run.measurements || [],
+    templateId: run.templateId || '',
+    formula: run.formula || '',
+    unit: run.unit || '',
+    target: run.target ?? null,
+    tolerance: run.tolerance ?? null,
+    toleranceKind: run.toleranceKind || 'absolute',
+    fields: run.fields || [],
+    trials: run.trials || [],
+    assumptions: Array.isArray(run.assumptions) ? run.assumptions.join(';') : (run.assumptions || ''),
+    findings: [...(run.findings || [])].map(f => ({ ...f, reviewNote: f.reviewNote || '' })).sort((a,b)=>a.id.localeCompare(b.id)),
+    reviews: [...(run.reviews || [])].sort((a,b)=>a.id.localeCompare(b.id)),
   };
 }
 

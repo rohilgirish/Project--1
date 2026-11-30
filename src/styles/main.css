@@ -8,7 +8,7 @@
   padding: 0;
 }
 
-body {
+html, body {
   font-family: var(--sans);
   font-size: 14px;
   line-height: 1.5;
@@ -16,6 +16,8 @@ body {
   background-color: var(--paper);
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  overflow-x: hidden;
+  max-width: 100vw;
 }
 
 button, input, select, textarea {
@@ -71,6 +73,9 @@ a {
 .shell {
   display: flex;
   min-height: 100vh;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
 }
 
 .sidebar {
@@ -938,13 +943,39 @@ input[type="checkbox"] {
   }
   .mobile-menu {
     display: inline-flex;
-    margin-right: 12px;
+    margin-right: 8px;
+  }
+  .topbar {
+    padding: 0 12px;
+  }
+  .crumb {
+    font-size: 12px;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .statusline {
+    gap: 6px;
+    font-size: 11px;
+  }
+  .statusline .status-pill {
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+  .workspace-tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    max-width: 100%;
   }
   .grid2 {
     grid-template-columns: 1fr;
   }
   .main {
     padding: 16px;
+    max-width: 100%;
+    overflow-x: hidden;
   }
 }
 
